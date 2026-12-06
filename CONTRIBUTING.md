@@ -219,13 +219,37 @@ To scan a release that's already published (for example to refresh an old result
 **Actions → Virus scan → Run workflow**, enter the tag, and tick *Add the result to that
 release's notes*. It replaces the earlier scan section.
 
+### Optional: Apple Developer ID signing & notarization (zero Gatekeeper warnings)
+
+When an Apple Developer Program account is available, `.github/workflows/release.yml` and
+`scripts/release.sh` automatically switch to `Developer ID Application` signing (with Hardened
+Runtime + `macos/Soundpad.entitlements`), submit to Apple via `xcrun notarytool`, staple the
+notarization ticket with `xcrun stapler`, and verify with `spctl --assess`.
+
+Run once after exporting your `Developer ID Application` certificate as `.p12`:
+
+```sh
+scripts/setup_notarization_secrets.sh /path/to/DeveloperID.p12
+```
+
+This stores `APPLE_DEVELOPER_CERT_P12`, `APPLE_DEVELOPER_CERT_PASSWORD`, `APPLE_ID`,
+`APPLE_TEAM_ID`, and `APPLE_APP_SPECIFIC_PASSWORD` as encrypted GitHub Actions secrets.
+
+### Automatic Homebrew tap updates
+
+The Homebrew tap lives in [`bynarig/homebrew-tap`](https://github.com/bynarig/homebrew-tap).
+To update `Casks/soundpad.rb` automatically on every release, add a fine-grained GitHub token
+with **Contents: Read and write** on `bynarig/homebrew-tap` as the `HOMEBREW_TAP_TOKEN` secret
+(you can also set it via `scripts/setup_notarization_secrets.sh`).
+
 ### Releasing by hand (fallback)
 
 1. Bump `version` in `Cargo.toml` (for example 0.1.0 → 0.2.0) and commit.
 2. Run `scripts/release.sh --universal "What's new"`.
    This creates `dist/release/Soundpad-X.Y.Z.zip` and `dist/release/appcast.json`.
 3. Publish both files with the `gh release create vX.Y.Z …` command the script prints.
+4. Update the Homebrew cask if needed: `scripts/update_homebrew_cask.sh X.Y.Z <sha256> /path/to/homebrew-tap/Casks/soundpad.rb`.
 
-Never commit the signing key or the code-signing keychain. Anyone who has the update key can
-ship updates to every user. In GitHub they live only as encrypted secrets, which forks and pull
-requests can't read.
+Never commit the signing key, `.p12` certificate, or code-signing keychain. Anyone who has the
+update key can ship updates to every user. In GitHub they live only as encrypted secrets, which
+forks and pull requests can't read.

@@ -71,10 +71,12 @@ jobs:
           UPDATE_KEY: ${{ secrets.SOUNDPAD_UPDATE_SIGNING_KEY }}
           KEYCHAIN_B64: ${{ secrets.SOUNDPAD_CODESIGN_KEYCHAIN }}
           KEYCHAIN_PASSWORD: ${{ secrets.SOUNDPAD_CODESIGN_KEYCHAIN_PASSWORD }}
+          APPLE_CERT_P12: ${{ secrets.APPLE_DEVELOPER_CERT_P12 }}
+          APPLE_CERT_PASS: ${{ secrets.APPLE_DEVELOPER_CERT_PASSWORD }}
         run: |
           DIR="$RUNNER_TEMP/soundpad-signing"
           mkdir -p "$DIR"; chmod 700 "$DIR"
-          if [[ -z "$UPDATE_KEY" || -z "$KEYCHAIN_B64" || -z "$KEYCHAIN_PASSWORD" ]]; then
+          if [[ -z "$UPDATE_KEY" || ( -z "$APPLE_CERT_P12" && ( -z "$KEYCHAIN_B64" || -z "$KEYCHAIN_PASSWORD" ) ) ]]; then
             if [[ "$PUBLISH" == "true" ]]; then
               echo "::error::Signing secrets are missing. Run scripts/setup_ci_secrets.sh once (see CONTRIBUTING.md)."
               exit 1
@@ -85,16 +87,37 @@ jobs:
           else
             umask 077
             printf '%s' "$UPDATE_KEY" > "$DIR/update_signing_key"
-            printf '%s' "$KEYCHAIN_B64" | base64 --decode > "$DIR/codesign.keychain-db"
-            printf '%s' "$KEYCHAIN_PASSWORD" > "$DIR/codesign.keychain-password"
-            # On the runner codesign only finds identities in keychains on the
-            # search list, so add ours (keeping the existing ones) and unlock it.
-            KC="$DIR/codesign.keychain-db"
-            read -ra EXISTING <<< "$(security list-keychains -d user | tr -d '"')"
-            security list-keychains -d user -s "$KC" "${EXISTING[@]}"
-            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KC"
-            security set-keychain-settings "$KC"   # no auto-lock during the build
-            security find-identity -p codesigning "$KC"
+
+            if [[ -n "$APPLE_CERT_P12" && -n "$APPLE_CERT_PASS" ]]; then
+              # Official Apple Developer ID Application certificate (for Gatekeeper + notarization).
+              APPLE_KC="$DIR/apple-devid.keychain-db"
+              APPLE_KC_PASS=$(/usr/bin/openssl rand -hex 24)
+              printf '%s' "$APPLE_CERT_P12" | base64 --decode > "$DIR/devid.p12"
+              security create-keychain -p "$APPLE_KC_PASS" "$APPLE_KC"
+              security set-keychain-settings "$APPLE_KC"
+              security unlock-keychain -p "$APPLE_KC_PASS" "$APPLE_KC"
+              security import "$DIR/devid.p12" -k "$APPLE_KC" -P "$APPLE_CERT_PASS" -T /usr/bin/codesign
+              security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$APPLE_KC_PASS" "$APPLE_KC"
+              rm -f "$DIR/devid.p12"
+              read -ra EXISTING <<< "$(security list-keychains -d user | tr -d '"')"
+              security list-keychains -d user -s "$APPLE_KC" "${EXISTING[@]}"
+              IDENTITY=$(security find-identity -v -p codesigning "$APPLE_KC" | grep 'Developer ID Application:' | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+              [[ -n "$IDENTITY" ]] || { echo "::error::No 'Developer ID Application' identity found in APPLE_DEVELOPER_CERT_P12"; exit 1; }
+              echo "Using Apple Developer ID identity: $IDENTITY"
+              echo "SOUNDPAD_APPLE_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+              echo "SOUNDPAD_SIGN_KEYCHAIN=$APPLE_KC" >> "$GITHUB_ENV"
+            else
+              printf '%s' "$KEYCHAIN_B64" | base64 --decode > "$DIR/codesign.keychain-db"
+              printf '%s' "$KEYCHAIN_PASSWORD" > "$DIR/codesign.keychain-password"
+              # On the runner codesign only finds identities in keychains on the
+              # search list, so add ours (keeping the existing ones) and unlock it.
+              KC="$DIR/codesign.keychain-db"
+              read -ra EXISTING <<< "$(security list-keychains -d user | tr -d '"')"
+              security list-keychains -d user -s "$KC" "${EXISTING[@]}"
+              security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KC"
+              security set-keychain-settings "$KC"   # no auto-lock during the build
+              security find-identity -p codesigning "$KC"
+            fi
           fi
           echo "SOUNDPAD_CONFIG_DIR=$DIR" >> "$GITHUB_ENV"
           echo "SOUNDPAD_SIGNING_KEY=$DIR/update_signing_key" >> "$GITHUB_ENV"
@@ -115,7 +138,11 @@ jobs:
           echo "NOTES_FILE=$NOTES" >> "$GITHUB_ENV"
           cat "$NOTES"
 
-      - name: Build and sign (universal)
+      - name: Build, sign, and notarize (universal)
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
           if [[ -n "${DRY_RUN_PUBLIC_KEY:-}" ]]; then
             # Dry run without secrets: build against the throwaway key instead.
@@ -133,8 +160,10 @@ jobs:
           codesign --verify --deep --strict "$APP"
           AUTH=$(codesign -dv --verbose=2 "$APP" 2>&1 | grep '^Authority=' || true)
           echo "Version $V · $ARCHS · ${AUTH:-ad-hoc signature}"
-          if [[ "$PUBLISH" == "true" && "$AUTH" != *"Soundpad Code Signing"* ]]; then
-            echo "::error::Releases must be signed with the Soundpad Code Signing identity."
+          if [[ -n "${SOUNDPAD_APPLE_SIGN_IDENTITY:-}" ]]; then
+            [[ "$AUTH" == *"Developer ID Application:"* ]] || { echo "::error::Expected Developer ID Application signature"; exit 1; }
+          elif [[ "$PUBLISH" == "true" && "$AUTH" != *"Soundpad Code Signing"* ]]; then
+            echo "::error::Releases must be signed with Developer ID Application or Soundpad Code Signing identity."
             exit 1
           fi
           cat dist/release/appcast.json
@@ -177,6 +206,7 @@ jobs:
       TAG: ${{ github.ref_name }}
       VERSION: ${{ needs.build.outputs.version }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with:
           name: Soundpad-release
@@ -194,3 +224,20 @@ jobs:
             --verify-tag --title "Soundpad $VERSION" --notes-file release/notes.md
           sleep 5
           curl -fsSL "https://github.com/$GH_REPO/releases/latest/download/appcast.json"
+
+      - name: Update Homebrew tap
+        if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          SHA=$(sha256sum "release/Soundpad-$VERSION.zip" | awk '{print $1}')
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/bynarig/homebrew-tap.git" tap
+          scripts/update_homebrew_cask.sh "$VERSION" "$SHA" tap/Casks/soundpad.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/soundpad.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "Update soundpad to $VERSION"
+            git push origin main
+          fi

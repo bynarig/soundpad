@@ -8,7 +8,7 @@ Soundpad is a free soundboard for Mac. Add your sound clips and music, give them
 shortcuts, and play them in voice chats as if they came from your microphone. Your friends
 hear the sounds *and* your voice.
 
-[**⬇ Download the latest version**](https://github.com/bynarig/soundpad/releases/latest) · [Website](https://bynarig.github.io/soundpad/)
+[**⬇ Download the latest version**](https://github.com/bynarig/soundpad/releases/latest) · [Website](https://soundpad.bynarig.stream/)
 
 Requires macOS 26 or later. Works on both Apple silicon and Intel Macs.
 
@@ -51,6 +51,32 @@ Requires macOS 26 or later. Works on both Apple silicon and Intel Macs.
 ---
 
 ## Install
+
+### Option 1: One-command install — no macOS warning popup (recommended)
+
+Never used **Terminal** before? It takes 30 seconds:
+
+1. Press **`⌘ Space`** on your keyboard (Spotlight Search), type **`Terminal`**, and press **`Return`**.
+2. Paste **one** of the commands below into the Terminal window and press **`Return`**:
+
+**Works on every Mac right away (no extra tools needed):**
+```bash
+curl -fsSL https://soundpad.bynarig.stream/install.sh | bash
+```
+
+**Or via [Homebrew](https://brew.sh) (if you use Homebrew):**
+```bash
+brew tap bynarig/tap && brew trust bynarig/tap && brew install --cask bynarig/tap/soundpad
+```
+*(Don't have Homebrew yet? Either use the `curl` command above, or install Homebrew first from [brew.sh](https://brew.sh) and then run the command.)*
+
+> **Is this safe? Will I download a virus?**
+> - **Why Apple shows a warning on browser `.zip` downloads:** Apple charges developers $99/year for a notarization badge. Because Soundpad is a 100% free open-source app, macOS shows that generic warning for *every* unnotarized indie app—not because it found malware.
+> - **Scanned by 66+ antivirus engines:** Every release is scanned automatically with **ClamAV** and **VirusTotal** (0/66 detections) before publishing, with the full report linked on every release.
+> - **Automatic SHA-256 verification:** Both `install.sh` and Homebrew verify the exact cryptographic SHA-256 fingerprint of the official GitHub `.zip` before installing. If a single byte doesn't match, installation aborts immediately.
+> - **100% readable & open source:** You can inspect the entire [installer script](https://soundpad.bynarig.stream/install.sh) and [Homebrew cask](https://github.com/bynarig/homebrew-tap/blob/main/Casks/soundpad.rb) before running them.
+
+### Option 2: Manual `.zip` download
 
 1. [Download **Soundpad-x.y.z.zip**](https://github.com/bynarig/soundpad/releases/latest)
    from the latest release.

@@ -110,7 +110,13 @@ PLIST
 # (The virtual mic driver in Resources keeps its own ad-hoc signature.)
 SIGN_KC="${SOUNDPAD_CONFIG_DIR:-$HOME/.config/soundpad}/codesign.keychain-db"
 SIGN_ID="Soundpad Code Signing"
-if [[ -f "$SIGN_KC" ]]; then
+if [[ -n "${SOUNDPAD_APPLE_SIGN_IDENTITY:-}" ]]; then
+  KC_ARGS=()
+  [[ -n "${SOUNDPAD_SIGN_KEYCHAIN:-}" ]] && KC_ARGS=(--keychain "$SOUNDPAD_SIGN_KEYCHAIN")
+  codesign --force --timestamp --options runtime \
+    --entitlements macos/Soundpad.entitlements \
+    "${KC_ARGS[@]}" --sign "$SOUNDPAD_APPLE_SIGN_IDENTITY" "$APP"
+elif [[ -f "$SIGN_KC" ]]; then
   security unlock-keychain -p "$(cat "${SIGN_KC%.keychain-db}.keychain-password")" "$SIGN_KC"
   codesign --force --keychain "$SIGN_KC" --sign "$SIGN_ID" "$APP"
 else

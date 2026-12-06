@@ -84,5 +84,11 @@ if [[ -n "${ICON_ICNS:-}" && -f "$ICON_ICNS" ]]; then
   cp "$ICON_ICNS" "$OUT/Contents/Resources/$EXE.icns"
 fi
 
-codesign --force --sign - "$OUT" >/dev/null
+if [[ -n "${SOUNDPAD_APPLE_SIGN_IDENTITY:-}" ]]; then
+  KC_ARGS=()
+  [[ -n "${SOUNDPAD_SIGN_KEYCHAIN:-}" ]] && KC_ARGS=(--keychain "$SOUNDPAD_SIGN_KEYCHAIN")
+  codesign --force --timestamp --options runtime "${KC_ARGS[@]}" --sign "$SOUNDPAD_APPLE_SIGN_IDENTITY" "$OUT"
+else
+  codesign --force --sign - "$OUT" >/dev/null
+fi
 echo "Built $OUT"

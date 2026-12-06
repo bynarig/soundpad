@@ -43,6 +43,23 @@ scripts/bundle.sh ${UNIVERSAL[@]+"${UNIVERSAL[@]}"}
 OUT=dist/release
 rm -rf "$OUT"; mkdir -p "$OUT"
 ZIP="$OUT/Soundpad-$VERSION.zip"
+
+if [[ -n "${SOUNDPAD_APPLE_SIGN_IDENTITY:-}" && -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ]]; then
+  echo "Submitting Soundpad.app to Apple notarization service…"
+  NOTARY_ZIP="$OUT/notary-submit.zip"
+  ditto -c -k --keepParent dist/Soundpad.app "$NOTARY_ZIP"
+  xcrun notarytool submit "$NOTARY_ZIP" \
+    --apple-id "$APPLE_ID" \
+    --team-id "$APPLE_TEAM_ID" \
+    --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+    --wait
+  rm -f "$NOTARY_ZIP"
+  echo "Stapling notarization ticket to dist/Soundpad.app…"
+  xcrun stapler staple dist/Soundpad.app
+  xcrun stapler validate dist/Soundpad.app
+  spctl --assess --type execute --verbose=4 dist/Soundpad.app
+fi
+
 ditto -c -k --keepParent dist/Soundpad.app "$ZIP"
 SIG=$(swift scripts/update_tool.swift sign "$KEY" "$ZIP")
 swift scripts/update_tool.swift verify "$ACTUAL" "$ZIP" "$SIG" >/dev/null

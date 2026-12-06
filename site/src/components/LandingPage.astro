@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { DEFAULT_SITE_URL, SITE_META, getLatestRelease } from '../data/landing';
 import { localePagePath, localePath } from '../data/i18n/locales';
 import { getGuides } from '../data/guides';
+import { getInstallGuide } from '../data/installGuide';
 import type { LandingCopy, LocaleMeta } from '../data/i18n/types';
 
 interface Props {
@@ -16,6 +17,7 @@ const path = localePath(locale.slug);
 const pageUrl = new URL(path, siteBase).toString();
 const release = await getLatestRelease();
 const guides = getGuides(locale.slug);
+const installGuide = getInstallGuide(locale.slug);
 const buildDate = new Date().toISOString().slice(0, 10);
 
 const jsonLd: Record<string, unknown>[] = [
@@ -196,6 +198,55 @@ const isTerminalAnswer = (ans: string) => ans.trim().startsWith('xattr ');
 
     <section id="install">
       <h2>{copy.sections.install}</h2>
+
+      <div class="install-card">
+        <h3>{installGuide.easyHeading}</h3>
+        <p>{installGuide.easySubtitle}</p>
+
+        <ol class="term-steps">
+          {installGuide.terminalSteps.map((step) => <li>{step}</li>)}
+        </ol>
+
+        <div class="cmd-block">
+          <p class="cmd-label">{installGuide.curlLabel}</p>
+          <pre class="cmd" dir="ltr"><code>curl -fsSL https://soundpad.bynarig.stream/install.sh | bash</code></pre>
+          <p class="cmd-hint">
+            {installGuide.curlHint}{' '}
+            <a href="/install.sh">{installGuide.viewScriptLink}</a>.
+          </p>
+        </div>
+
+        <div class="cmd-block">
+          <p class="cmd-label">{installGuide.brewLabel}</p>
+          <pre class="cmd" dir="ltr"><code>brew tap bynarig/tap &amp;&amp; brew trust bynarig/tap &amp;&amp; brew install --cask bynarig/tap/soundpad</code></pre>
+          <p class="cmd-hint">
+            {installGuide.brewHint}{' '}
+            <a href="https://github.com/bynarig/homebrew-tap/blob/main/Casks/soundpad.rb">
+              {installGuide.viewCaskLink}
+            </a>.
+          </p>
+          <details class="brew-help">
+            <summary>{installGuide.brewNewSummary}</summary>
+            <p>{installGuide.brewNewBody}</p>
+            <pre class="cmd" dir="ltr"><code>/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"</code></pre>
+          </details>
+        </div>
+
+        <div class="trust-box">
+          <h4>✓ {installGuide.trustHeading}</h4>
+          <ul>
+            {
+              installGuide.trustPoints.map((pt) => (
+                <li>
+                  <strong>{pt.label}</strong> {pt.body}
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+      </div>
+
+      <h3 class="manual-heading">{installGuide.manualHeading}</h3>
       <ol class="steps">
         {
           copy.install.steps.map((step) => (
