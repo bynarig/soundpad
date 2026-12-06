@@ -1,9 +1,7 @@
 import { defineConfig } from 'astro/config';
-import sitemap from '@astrojs/sitemap';
 
-// Set SITE_URL in Cloudflare Pages environment variables once your custom domain
-// is attached (e.g. https://soundpad.app). Falls back to CF_PAGES_URL or a
-// placeholder pages.dev URL so local and preview builds always produce valid URLs.
+// Set SITE_URL in Cloudflare build variables once your domain is attached
+// (e.g. https://soundpad.app or https://soundpad.<account>.workers.dev).
 const rawSiteUrl =
   process.env.SITE_URL ||
   process.env.CF_PAGES_URL ||
@@ -19,10 +17,4 @@ export default defineConfig({
   build: {
     inlineStylesheets: 'always',
   },
-  integrations: [
-    sitemap({
-      filter: (page) => !page.endsWith('/404/'),
-      lastmod: new Date(),
-    }),
-  ],
 });

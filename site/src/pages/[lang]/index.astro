@@ -1,0 +1,22 @@
+---
+import LandingPage from '../../components/LandingPage.astro';
+import { LOCALES } from '../../data/i18n/locales';
+import { getCopy } from '../../data/i18n';
+import type { LocaleMeta } from '../../data/i18n/types';
+
+export function getStaticPaths() {
+  return LOCALES.filter((loc) => loc.slug !== '').map((locale) => ({
+    params: { lang: locale.slug },
+    props: { locale },
+  }));
+}
+
+interface Props {
+  locale: LocaleMeta;
+}
+
+const { locale } = Astro.props;
+const copy = getCopy(locale.slug);
+---
+
+<LandingPage locale={locale} copy={copy} />

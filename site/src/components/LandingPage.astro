@@ -1,0 +1,289 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE_META, readAppVersion } from '../data/landing';
+import { localePath } from '../data/i18n/locales';
+import type { LandingCopy, LocaleMeta } from '../data/i18n/types';
+
+interface Props {
+  locale: LocaleMeta;
+  copy: LandingCopy;
+}
+
+const { locale, copy } = Astro.props;
+const siteBase = Astro.site ?? new URL('https://soundpad-mac.pages.dev/');
+const path = localePath(locale.slug);
+const pageUrl = new URL(path, siteBase).toString();
+const appVersion = readAppVersion();
+const buildDate = new Date().toISOString().slice(0, 10);
+
+const jsonLd: Record<string, unknown>[] = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: SITE_META.name,
+    alternateName: ['Soundpad for Mac', 'Soundpad for macOS', copy.hero.h1],
+    url: new URL('/', siteBase).toString(),
+    inLanguage: locale.hreflang,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: copy.hero.h1,
+    alternateName: SITE_META.name,
+    description: copy.softwareDescription,
+    applicationCategory: 'MultimediaApplication',
+    applicationSubCategory: 'Soundboard',
+    operatingSystem: 'macOS 26 or later',
+    softwareVersion: appVersion,
+    dateModified: buildDate,
+    inLanguage: locale.hreflang,
+    url: pageUrl,
+    downloadUrl: SITE_META.releasesUrl,
+    installUrl: `${pageUrl}#install`,
+    releaseNotes: SITE_META.releasesUrl,
+    image: new URL('/og-image.png', siteBase).toString(),
+    screenshot: [
+      new URL('/screenshots/icons-1950.webp', siteBase).toString(),
+      new URL('/screenshots/list-1950.webp', siteBase).toString(),
+      new URL('/screenshots/settings-1040.webp', siteBase).toString(),
+    ],
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+    },
+    isAccessibleForFree: true,
+    license: 'https://opensource.org/license/mit',
+    codeRepository: SITE_META.repoUrl,
+    author: {
+      '@type': 'Person',
+      name: SITE_META.authorName,
+      url: SITE_META.authorUrl,
+    },
+    featureList: copy.features.map((f) => f.title),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    inLanguage: locale.hreflang,
+    mainEntity: copy.faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: faq.answer,
+      },
+    })),
+  },
+];
+
+const isTerminalAnswer = (ans: string) => ans.trim().startsWith('xattr ');
+---
+
+<BaseLayout
+  title={copy.title}
+  description={copy.description}
+  keywords={copy.keywords}
+  ogImageAlt={copy.ogImageAlt}
+  canonicalPath={path}
+  locale={locale}
+  includeHreflang={true}
+  jsonLd={jsonLd}
+  preloadHero={true}
+  navLabels={copy.nav}
+  footerLabels={copy.footer}
+  homeHref={path}
+>
+  <main>
+    <div class="hero">
+      <picture>
+        <source type="image/webp" srcset="/icon-112.webp 1x, /icon-224.webp 2x" />
+        <img src="/icon.png" alt={copy.hero.iconAlt} width="112" height="112" decoding="async" />
+      </picture>
+      <h1>{copy.hero.h1}</h1>
+      <p class="lead">{copy.hero.lead}</p>
+      <a class="btn" id="download" href={SITE_META.releasesUrl} data-download-prefix={copy.hero.downloadPrefix}>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M8 2v9M4 7.5 8 11.5 12 7.5M3 14h10"></path>
+        </svg>
+        <span id="download-label">{copy.hero.downloadPrefix} v{appVersion}</span>
+      </a>
+      <div class="meta">
+        <span>{copy.hero.metaMacOS}</span> · <span>{copy.hero.metaArch}</span> ·{' '}
+        <a href={SITE_META.repoUrl}>{copy.hero.metaOpenSource}</a>
+      </div>
+      <div class="meta scan">
+        <a id="scan" href={SITE_META.releasesUrl}>{copy.hero.scanLink}</a>
+      </div>
+
+      <div class="keys" aria-hidden="true">
+        <span class="combo"><kbd>⌥</kbd><kbd>1</kbd><span>→ {copy.hero.keyAirhorn}</span></span>
+        <span class="combo"><kbd>⌃</kbd><kbd>⇧</kbd><kbd>A</kbd><span>→ {copy.hero.keyApplause}</span></span>
+      </div>
+
+      <figure class="shot">
+        <img
+          src="/screenshots/icons-975.webp"
+          srcset="/screenshots/icons-975.webp 975w, /screenshots/icons-1950.webp 1950w"
+          sizes="(max-width: 992px) calc(100vw - 32px), 960px"
+          width="975"
+          height="640"
+          fetchpriority="high"
+          decoding="async"
+          alt={copy.hero.heroShotAlt}
+        />
+      </figure>
+    </div>
+
+    <section id="features">
+      <h2>{copy.sections.features}</h2>
+      <div class="features">
+        {
+          copy.features.map((f) => (
+            <div>
+              <h3>{f.title}</h3>
+              <p>{f.description}</p>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section id="screenshots">
+      <h2>{copy.sections.screenshots}</h2>
+      <div class="gallery">
+        <figure>
+          <img
+            src="/screenshots/list-975.webp"
+            srcset="/screenshots/list-975.webp 975w, /screenshots/list-1950.webp 1950w"
+            sizes="(max-width: 560px) calc(100vw - 40px), 420px"
+            width="975"
+            height="640"
+            loading="lazy"
+            decoding="async"
+            alt={copy.screenshots.listAlt}
+          />
+          <figcaption>{copy.screenshots.listCaption}</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="/screenshots/settings-520.webp"
+            srcset="/screenshots/settings-520.webp 520w, /screenshots/settings-1040.webp 1040w"
+            sizes="(max-width: 560px) 340px, 270px"
+            width="520"
+            height="531"
+            loading="lazy"
+            decoding="async"
+            alt={copy.screenshots.settingsAlt}
+          />
+          <figcaption>{copy.screenshots.settingsCaption}</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>{copy.sections.install}</h2>
+      <ol class="steps">
+        {
+          copy.install.steps.map((step) => (
+            <li>
+              <strong>{step.title}</strong>
+              <p>{step.body}</p>
+            </li>
+          ))
+        }
+      </ol>
+      <div class="note">
+        <strong>{copy.install.tipLabel}</strong> {copy.install.tipBody}
+      </div>
+    </section>
+
+    {
+      locale.slug === '' && (
+        <section id="guides">
+          <h2>{copy.sections.guides}</h2>
+          <div class="guide-cards">
+            <a class="guide-card" href="/discord-soundboard-mac/">
+              <h3>Discord Soundboard on Mac</h3>
+              <p>Step-by-step Discord setup, Krisp noise suppression fix, and preventing double-voice echo.</p>
+            </a>
+            <a class="guide-card" href="/virtual-microphone-mac/">
+              <h3>Built-in Virtual Mic vs BlackHole</h3>
+              <p>How Soundpad Virtual Mic works natively on macOS and coexists cleanly with BlackHole or Loopback.</p>
+            </a>
+            <a class="guide-card" href="/soundpad-alternative-mac/">
+              <h3>Soundpad Alternative for Mac</h3>
+              <p>Native macOS alternative to Windows Soundpad with global hotkeys, playlists, and zero fees.</p>
+            </a>
+          </div>
+        </section>
+      )
+    }
+
+    <section id="faq">
+      <h2>{copy.sections.faq}</h2>
+      {
+        copy.faqs.map((faq) => (
+          <details>
+            <summary>{faq.question}</summary>
+            {isTerminalAnswer(faq.answer) ? (
+              <p>
+                <code>{faq.answer}</code>
+              </p>
+            ) : (
+              <p>{faq.answer}</p>
+            )}
+          </details>
+        ))
+      }
+    </section>
+  </main>
+
+  <script is:inline>
+    function updateDownloadButton() {
+      fetch('https://api.github.com/repos/bynarig/soundpad/releases/latest')
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((rel) => {
+          const zip = (rel.assets || []).find((a) => /\.zip$/i.test(a.name));
+          const dl = document.getElementById('download');
+          const label = document.getElementById('download-label');
+          if (zip && dl) dl.href = zip.browser_download_url;
+          if (rel.tag_name && label && dl) {
+            const prefix = dl.getAttribute('data-download-prefix') || 'Download';
+            label.textContent = prefix + ' ' + rel.tag_name;
+          }
+          showScan(rel);
+        })
+        .catch(() => {});
+    }
+    function showScan(rel) {
+      const m = /<!-- virus-scan: (\{.*?\}) -->/.exec(rel.body || '');
+      if (!m) return;
+      let scan;
+      try {
+        scan = JSON.parse(m[1]);
+      } catch {
+        return;
+      }
+      const vt = scan.virustotal;
+      const parts = ['ClamAV: ' + (scan.clamav === 'clean' ? 'clean' : 'see report')];
+      if (vt) parts.push('VirusTotal: ' + vt.malicious + '/' + vt.engines);
+      const link = document.getElementById('scan');
+      if (!link) return;
+      link.textContent = '✓ ' + scan.date + ' · ' + parts.join(' · ');
+      link.href = vt ? vt.url : rel.html_url;
+      link.title = scan.file + ' · SHA-256 ' + scan.sha256;
+    }
+    const later = window.requestIdleCallback || ((f) => setTimeout(f, 1));
+    if (document.readyState === 'complete') later(updateDownloadButton);
+    else window.addEventListener('load', () => later(updateDownloadButton));
+  </script>
+</BaseLayout>

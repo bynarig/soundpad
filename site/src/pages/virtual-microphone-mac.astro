@@ -1,0 +1,190 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE_META, readAppVersion } from '../data/landing';
+
+const siteBase = Astro.site ?? new URL('https://soundpad-mac.pages.dev/');
+const pagePath = '/virtual-microphone-mac/';
+const pageUrl = new URL(pagePath, siteBase).toString();
+const homeUrl = new URL('/', siteBase).toString();
+const appVersion = readAppVersion();
+const buildDate = new Date().toISOString().slice(0, 10);
+
+const faqs = [
+  {
+    q: 'Do I need to install BlackHole separately to use Soundpad on Mac?',
+    a: 'No. Soundpad bundles its own dedicated CoreAudio driver called Soundpad Virtual Mic, installed in one click from inside the app.',
+  },
+  {
+    q: 'Does Soundpad Virtual Mic conflict with BlackHole 2ch or Loopback?',
+    a: 'No. Soundpad Virtual Mic uses its own unique driver bundle identifier and device name, so it sits cleanly alongside BlackHole, Loopback, or Rogue Amoeba devices.',
+  },
+  {
+    q: 'Why is a dedicated soundboard virtual mic easier than Multi-Output Devices?',
+    a: 'With raw BlackHole you normally have to configure Aggregate Devices and Multi-Output Devices in Audio MIDI Setup, which disables macOS volume keys and can easily create feedback loops. Soundpad routes your real mic and soundboard clips directly in Rust with separate local and mic volume controls.',
+  },
+  {
+    q: 'How do I uninstall Soundpad Virtual Mic?',
+    a: 'You can remove the driver directly from Soundpad Settings or delete /Library/Audio/Plug-Ins/HAL/SoundpadVirtualMic.driver and restart coreaudiod.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Soundpad for Mac', item: homeUrl },
+      { '@type': 'ListItem', position: 2, name: 'Virtual Microphone on Mac', item: pageUrl },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: 'Virtual Microphone on Mac for Soundboards: Soundpad Virtual Mic vs BlackHole',
+    description:
+      'How to play audio through your microphone on macOS without Audio MIDI Setup headaches. Technical breakdown of Soundpad Virtual Mic vs BlackHole and Loopback.',
+    dateModified: buildDate,
+    inLanguage: 'en',
+    author: { '@type': 'Person', name: SITE_META.authorName, url: SITE_META.authorUrl },
+    mainEntityOfPage: pageUrl,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    inLanguage: 'en',
+    mainEntity: faqs.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  },
+];
+---
+
+<BaseLayout
+  title="Virtual Microphone on Mac: Soundpad Virtual Mic vs BlackHole"
+  description="Play sounds through your microphone on macOS without Audio MIDI Setup or paid Loopback licenses. Learn how Soundpad Virtual Mic works alongside BlackHole."
+  keywords="virtual microphone mac, play audio through mic mac, soundpad virtual mic, blackhole alternative soundboard mac, macos virtual mic discord zoom"
+  canonicalPath={pagePath}
+  jsonLd={jsonLd}
+>
+  <main class="article">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="/">Soundpad for Mac</a> / <span>Virtual Microphone on Mac</span>
+    </nav>
+
+    <h1>Virtual Microphone on Mac: Built-in Routing vs BlackHole</h1>
+    <p class="lead">
+      macOS does not ship with a built-in virtual microphone for injecting sound effects into voice chat. Here is how
+      Soundpad’s bundled CoreAudio driver solves it in one click—without breaking macOS volume keys or conflicting with
+      BlackHole.
+    </p>
+
+    <p>
+      <a class="btn" href={SITE_META.releasesUrl}>Download Soundpad v{appVersion} for Mac</a>
+    </p>
+    <p class="meta">Updated {buildDate} · Native Rust audio engine · Open-source CoreAudio HAL driver</p>
+
+    <h2>How Soundpad routes audio on macOS</h2>
+    <p>
+      When you play a sound clip in Soundpad, the Rust audio engine decodes the file in real time and sends two
+      independent streams:
+    </p>
+    <ul>
+      <li>
+        <strong>Local monitoring stream:</strong> played to your chosen headphones or speakers (you hear only the sound
+        clip, never your own voice).
+      </li>
+      <li>
+        <strong>Virtual microphone stream:</strong> mixes your physical microphone with the active soundboard clips and
+        writes the combined signal into <code>Soundpad Virtual Mic</code>.
+      </li>
+    </ul>
+    <p>
+      Every voice app—Discord, Zoom, Microsoft Teams, Slack huddles, FaceTime, OBS, or macOS games—sees
+      <code>Soundpad Virtual Mic</code> as a standard system microphone.
+    </p>
+
+    <h2>Soundpad Virtual Mic vs BlackHole vs Loopback</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Feature</th>
+          <th>Soundpad Virtual Mic</th>
+          <th>BlackHole (manual)</th>
+          <th>Loopback</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Price</td>
+          <td><strong>Free (MIT)</strong></td>
+          <td>Free (GPL)</td>
+          <td>Paid ($99+)</td>
+        </tr>
+        <tr>
+          <td>Audio MIDI Setup required</td>
+          <td><strong>No — 1-click install</strong></td>
+          <td>Yes (Multi-Output + Aggregate)</td>
+          <td>No</td>
+        </tr>
+        <tr>
+          <td>macOS hardware volume keys still work</td>
+          <td><strong>Yes</strong></td>
+          <td>Disabled on Multi-Output Device</td>
+          <td>Yes</td>
+        </tr>
+        <tr>
+          <td>Built-in soundboard + global hotkeys</td>
+          <td><strong>Yes</strong></td>
+          <td>No (routing driver only)</td>
+          <td>No (routing app only)</td>
+        </tr>
+        <tr>
+          <td>Coexists with existing BlackHole setup</td>
+          <td><strong>Yes</strong></td>
+          <td>—</td>
+          <td>Yes</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Built on open-source foundations</h2>
+    <p>
+      Soundpad Virtual Mic is derived from <a href="https://github.com/ExistentialAudio/BlackHole">BlackHole</a> by
+      Existential Audio, compiled under its own driver identifier so it never collides with an existing BlackHole
+      installation. Everything runs locally on your Mac with zero cloud services, zero telemetry, and minimal CPU
+      overhead.
+    </p>
+
+    <section id="faq">
+      <h2>Frequently asked questions</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+
+    <section>
+      <h2>Related guides</h2>
+      <div class="guide-cards">
+        <a class="guide-card" href="/discord-soundboard-mac/">
+          <h3>Discord Soundboard on Mac</h3>
+          <p>Configure Discord input settings and disable Krisp noise suppression in 3 minutes.</p>
+        </a>
+        <a class="guide-card" href="/soundpad-alternative-mac/">
+          <h3>Soundpad Alternative for Mac</h3>
+          <p>Switching from Windows Soundpad on Steam to a free native macOS app.</p>
+        </a>
+        <a class="guide-card" href="/">
+          <h3>Soundpad for Mac Home</h3>
+          <p>Explore all features, screenshots, and 40 app languages.</p>
+        </a>
+      </div>
+    </section>
+  </main>
+</BaseLayout>

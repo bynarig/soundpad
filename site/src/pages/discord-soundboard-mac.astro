@@ -1,0 +1,227 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE_META, readAppVersion } from '../data/landing';
+
+const siteBase = Astro.site ?? new URL('https://soundpad-mac.pages.dev/');
+const pagePath = '/discord-soundboard-mac/';
+const pageUrl = new URL(pagePath, siteBase).toString();
+const homeUrl = new URL('/', siteBase).toString();
+const appVersion = readAppVersion();
+const buildDate = new Date().toISOString().slice(0, 10);
+
+const faqs = [
+  {
+    q: 'Why does Discord cut off my soundboard audio?',
+    a: 'Discord enables Krisp noise suppression by default, which treats music, memes and sound effects as background noise and filters them out. Open Discord → Settings → Voice & Video and set Noise Suppression to None.',
+  },
+  {
+    q: 'Do my friends hear my voice twice when using Soundpad on Discord?',
+    a: 'No. Soundpad mixes your real microphone and sound effects into a single Soundpad Virtual Mic feed and keeps the virtual device out of your local headphone output, preventing echo and double voice.',
+  },
+  {
+    q: 'Do global hotkeys work while playing full-screen games on Mac?',
+    a: 'Yes. Once you grant Accessibility permission in macOS System Settings → Privacy & Security → Accessibility, your shortcuts trigger sounds even when Discord or a game has focus.',
+  },
+  {
+    q: 'Can I use Soundpad on Discord without buying Nitro?',
+    a: 'Yes. Soundpad sends sounds directly through your virtual microphone, so you can play unlimited custom MP3, WAV, FLAC, M4A and OGG clips in any voice channel or DM without Discord Nitro limits.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Soundpad for Mac', item: homeUrl },
+      { '@type': 'ListItem', position: 2, name: 'Discord Soundboard on Mac', item: pageUrl },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Set Up a Free Discord Soundboard on Mac',
+    description:
+      'Install Soundpad for Mac, route audio through Soundpad Virtual Mic into Discord, disable Krisp noise suppression, and assign global hotkeys.',
+    totalTime: 'PT3M',
+    tool: [{ '@type': 'HowToTool', name: 'Soundpad for Mac' }],
+    step: [
+      {
+        '@type': 'HowToStep',
+        position: 1,
+        name: 'Install Soundpad and its built-in virtual microphone',
+        text: 'Download Soundpad for Mac, drag it into Applications, open it, and click Install in the virtual microphone banner.',
+      },
+      {
+        '@type': 'HowToStep',
+        position: 2,
+        name: 'Select Soundpad Virtual Mic in Discord',
+        text: 'Open Discord → User Settings → Voice & Video and change Input Device to Soundpad Virtual Mic.',
+      },
+      {
+        '@type': 'HowToStep',
+        position: 3,
+        name: 'Turn off Krisp noise suppression',
+        text: 'Under Voice & Video → Voice Processing, set Noise Suppression to None so Discord does not mute sound effects or music.',
+      },
+      {
+        '@type': 'HowToStep',
+        position: 4,
+        name: 'Add audio files and assign global hotkeys',
+        text: 'Drop MP3, WAV, FLAC, M4A, or OGG files into Soundpad, bind hotkeys, and trigger sounds from any app or game.',
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    inLanguage: 'en',
+    mainEntity: faqs.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  },
+];
+---
+
+<BaseLayout
+  title="Discord Soundboard for Mac — Free Setup Guide (No Nitro, No BlackHole)"
+  description="How to set up a free Discord soundboard on Mac with Soundpad. Step-by-step virtual microphone setup, Krisp noise suppression fix, global hotkeys, and echo prevention."
+  keywords="discord soundboard mac, mac soundboard for discord, free discord soundboard macos, play sound through mic discord mac, krisp soundboard fix"
+  canonicalPath={pagePath}
+  jsonLd={jsonLd}
+>
+  <main class="article">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="/">Soundpad for Mac</a> / <span>Discord Soundboard on Mac</span>
+    </nav>
+
+    <h1>How to Set Up a Free Discord Soundboard on Mac</h1>
+    <p class="lead">
+      Play unlimited custom MP3, WAV, FLAC, M4A, and OGG sounds into any Discord voice channel on macOS—with global
+      hotkeys, zero Nitro paywalls, and no separate BlackHole setup.
+    </p>
+
+    <p>
+      <a class="btn" href={SITE_META.releasesUrl}>Download Soundpad v{appVersion} for Mac</a>
+    </p>
+    <p class="meta">Updated {buildDate} · Free &amp; MIT open source · Apple silicon &amp; Intel</p>
+
+    <h2>Step-by-step Discord setup</h2>
+    <ol class="steps">
+      <li>
+        <strong>Install Soundpad and the built-in virtual mic</strong>
+        <p>
+          Download the latest <a href={SITE_META.releasesUrl}>Soundpad release</a>, move <code>Soundpad.app</code> to
+          Applications, launch it, and click <em>Install</em> on the virtual microphone banner. macOS asks for your
+          password once to register <strong>Soundpad Virtual Mic</strong>.
+        </p>
+      </li>
+      <li>
+        <strong>Choose your real microphone inside Soundpad</strong>
+        <p>
+          Open Soundpad Settings, confirm your physical microphone (MacBook mic, USB mic, or headset) is selected for
+          mic passthrough, and choose your headphones or speakers for local playback.
+        </p>
+      </li>
+      <li>
+        <strong>Switch Discord’s Input Device</strong>
+        <p>
+          In Discord, open <strong>User Settings → Voice &amp; Video</strong> and set <strong>Input Device</strong> to
+          <code>Soundpad Virtual Mic</code>. Leave Output Device on your normal headphones or speakers.
+        </p>
+      </li>
+      <li>
+        <strong>Disable Krisp noise suppression</strong>
+        <p>
+          Scroll down to <strong>Voice Processing</strong> and switch <strong>Noise Suppression</strong> from
+          <em>Krisp</em> to <em>None</em>. Krisp is trained to keep only human speech and aggressively cuts out music,
+          airhorns, and meme clips.
+        </p>
+      </li>
+      <li>
+        <strong>Adjust input sensitivity if needed</strong>
+        <p>
+          If quiet clips do not open the voice gate, turn off <em>Automatically determine input sensitivity</em> in
+          Discord and lower the slider slightly, or use Push-to-Talk.
+        </p>
+      </li>
+    </ol>
+
+    <div class="note">
+      <strong>Tip for headphone users:</strong> Soundpad automatically splits speaker volume and virtual mic volume, so
+      you can keep clips comfortable in your own ears while sending crisp, consistent audio to Discord.
+    </div>
+
+    <h2>Using YouTube &amp; local audio clips</h2>
+    <p>
+      Soundpad lets you drag in local files, import entire folders, or paste a link from YouTube, SoundCloud, TikTok, or
+      other yt-dlp supported sites to save clips directly into your library. Use the built-in trim editor to cut intros
+      or silences non-destructively before binding a hotkey.
+    </p>
+
+    <h2>Discord soundboard troubleshooting</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Symptom</th>
+          <th>Likely cause</th>
+          <th>Fix</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Sounds are muted or choppy for friends</td>
+          <td>Discord Krisp filtering non-voice audio</td>
+          <td>Set Voice &amp; Video → Noise Suppression to <strong>None</strong></td>
+        </tr>
+        <tr>
+          <td>Friends hear sounds, but not your voice</td>
+          <td>Mic mix muted or wrong physical mic selected</td>
+          <td>Check the mic icon on Soundpad’s player bar and select your physical mic in Settings</td>
+        </tr>
+        <tr>
+          <td>Hotkeys do not fire inside games</td>
+          <td>Accessibility permission not granted</td>
+          <td>Enable Soundpad in System Settings → Privacy &amp; Security → Accessibility</td>
+        </tr>
+        <tr>
+          <td>Virtual mic missing in Discord</td>
+          <td>CoreAudio not refreshed or driver not installed</td>
+          <td>Install driver from Soundpad Settings, then restart Discord</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <section id="faq">
+      <h2>Frequently asked questions</h2>
+      {
+        faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+
+    <section>
+      <h2>Related guides</h2>
+      <div class="guide-cards">
+        <a class="guide-card" href="/virtual-microphone-mac/">
+          <h3>Built-in Virtual Mic vs BlackHole</h3>
+          <p>How Soundpad’s CoreAudio driver works and how it differs from manual multi-output setups.</p>
+        </a>
+        <a class="guide-card" href="/soundpad-alternative-mac/">
+          <h3>Soundpad Alternative for Mac</h3>
+          <p>Comparing native macOS Soundpad with Windows Soundpad and web soundboards.</p>
+        </a>
+        <a class="guide-card" href="/">
+          <h3>Soundpad for Mac Home</h3>
+          <p>Full feature list, screenshots, 40 languages, and direct download.</p>
+        </a>
+      </div>
+    </section>
+  </main>
+</BaseLayout>

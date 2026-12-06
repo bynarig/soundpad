@@ -1,22 +1,70 @@
 ---
 import { SITE_META } from '../data/landing';
+import { LOCALES, localePath } from '../data/i18n/locales';
+import type { LocaleMeta } from '../data/i18n/types';
+
+interface NavLabels {
+  features: string;
+  guides: string;
+  faq: string;
+  languageLabel: string;
+}
+
+interface FooterLabels {
+  licensePrefix: string;
+  mitLicense: string;
+  createdBy: string;
+  virtualMicPrefix: string;
+  byExistential: string;
+  reportIssue: string;
+  languagesHeading: string;
+}
 
 interface Props {
   title?: string;
   description?: string;
+  keywords?: string;
+  ogImageAlt?: string;
   canonicalPath?: string;
+  locale?: LocaleMeta;
+  includeHreflang?: boolean;
   noindex?: boolean;
   jsonLd?: Record<string, unknown>[];
   preloadHero?: boolean;
+  navLabels?: NavLabels;
+  footerLabels?: FooterLabels;
+  homeHref?: string;
 }
+
+const defaultLocale = LOCALES[0];
 
 const {
   title = SITE_META.title,
   description = SITE_META.description,
+  keywords = SITE_META.keywords,
+  ogImageAlt = 'Soundpad for Mac: free soundboard for Discord, Zoom, Teams and games',
   canonicalPath = '/',
+  locale = defaultLocale,
+  includeHreflang = false,
   noindex = false,
   jsonLd = [],
   preloadHero = false,
+  navLabels = {
+    features: 'Features',
+    guides: 'Guides',
+    faq: 'FAQ',
+    languageLabel: 'Language',
+  },
+  footerLabels = {
+    licensePrefix: 'Free and open source under the',
+    mitLicense: 'MIT License',
+    createdBy: 'Created by bynarig and Claude.',
+    virtualMicPrefix: 'Virtual microphone built from',
+    byExistential: 'by Existential Audio.',
+    reportIssue: 'Report an issue',
+    languagesHeading: 'Languages',
+  },
+  homeHref = '/',
 } = Astro.props;
 
 const siteBase = Astro.site ?? new URL('https://soundpad-mac.pages.dev/');
@@ -28,13 +76,13 @@ const robotsContent = noindex
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={locale.hreflang} dir={locale.dir}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    {!noindex && <meta name="keywords" content={SITE_META.keywords} />}
+    {!noindex && keywords && <meta name="keywords" content={keywords} />}
     {!noindex && <link rel="canonical" href={canonicalUrl} />}
     <meta name="robots" content={robotsContent} />
     {
@@ -48,6 +96,21 @@ const robotsContent = noindex
     <meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)" />
 
+    {
+      includeHreflang && !noindex && (
+        <>
+          <link rel="alternate" hreflang="x-default" href={new URL('/', siteBase).toString()} />
+          {LOCALES.map((loc) => (
+            <link
+              rel="alternate"
+              hreflang={loc.hreflang}
+              href={new URL(localePath(loc.slug), siteBase).toString()}
+            />
+          ))}
+        </>
+      )
+    }
+
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_META.name} />
     <meta property="og:url" content={canonicalUrl} />
@@ -56,22 +119,27 @@ const robotsContent = noindex
     <meta property="og:image" content={ogImageUrl} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta
-      property="og:image:alt"
-      content="Soundpad for Mac: free soundboard for Discord, Zoom, Teams and games"
-    />
-    <meta property="og:locale" content="en_US" />
+    <meta property="og:image:alt" content={ogImageAlt} />
+    <meta property="og:locale" content={locale.ogLocale} />
+    {
+      includeHreflang &&
+        LOCALES.filter((loc) => loc.ogLocale !== locale.ogLocale).map((loc) => (
+          <meta property="og:locale:alternate" content={loc.ogLocale} />
+        ))
+    }
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImageUrl} />
+    <meta name="twitter:image:alt" content={ogImageAlt} />
 
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" />
     <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
     <link rel="icon" href="/favicon-192.png" type="image/png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <link rel="manifest" href="/site.webmanifest" />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="preconnect" href="https://api.github.com" crossorigin />
 
@@ -155,6 +223,7 @@ const robotsContent = noindex
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 12px;
         padding: 20px 0;
         font-size: 14px;
       }
@@ -164,18 +233,93 @@ const robotsContent = noindex
         gap: 8px;
         font-weight: 600;
         text-decoration: none;
+        flex-shrink: 0;
       }
       header.top .brand img {
         width: 22px;
         height: 22px;
       }
-      header.top nav a {
+      header.top nav {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      header.top nav > a {
         color: var(--muted);
         text-decoration: none;
-        margin-left: 20px;
       }
-      header.top nav a:hover {
+      header.top nav > a:hover {
         color: var(--fg);
+      }
+
+      /* Compact zero-JS language switcher dropdown in header */
+      .lang-menu {
+        position: relative;
+        border: 0;
+        padding: 0;
+      }
+      .lang-menu summary {
+        list-style: none;
+        cursor: pointer;
+        color: var(--muted);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-weight: 500;
+        padding: 4px 8px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        font-size: 13px;
+      }
+      .lang-menu summary:hover {
+        color: var(--fg);
+      }
+      .lang-menu summary::after {
+        content: '▾';
+        font-size: 11px;
+        margin-inline-start: 2px;
+      }
+      .lang-menu[open] summary::after {
+        content: '▴';
+      }
+      .lang-panel {
+        position: absolute;
+        inset-inline-end: 0;
+        top: calc(100% + 8px);
+        width: min(360px, calc(100vw - 32px));
+        max-height: 320px;
+        overflow-y: auto;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+        z-index: 50;
+      }
+      .lang-panel a {
+        display: block;
+        padding: 6px 8px;
+        border-radius: 7px;
+        text-decoration: none;
+        font-size: 13px;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .lang-panel a:hover {
+        background: var(--key);
+        color: var(--fg);
+      }
+      .lang-panel a[aria-current='page'] {
+        background: var(--key);
+        color: var(--fg);
+        font-weight: 600;
       }
 
       .hero {
@@ -199,7 +343,7 @@ const robotsContent = noindex
       .hero p.lead {
         font-size: 19px;
         color: var(--muted);
-        max-width: 520px;
+        max-width: 540px;
         margin: 0 auto 32px;
       }
 
@@ -272,8 +416,11 @@ const robotsContent = noindex
         margin: 56px auto 0;
         width: min(960px, calc(100vw - 32px));
         position: relative;
-        left: 50%;
+        inset-inline-start: 50%;
         transform: translateX(-50%);
+      }
+      [dir='rtl'] .shot {
+        transform: translateX(50%);
       }
       .shot img,
       .gallery img {
@@ -327,6 +474,35 @@ const robotsContent = noindex
         font-size: 15px;
       }
 
+      .guide-cards {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+      .guide-card {
+        display: block;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+        text-decoration: none;
+        transition: border-color 0.15s;
+      }
+      .guide-card:hover {
+        border-color: var(--muted);
+      }
+      .guide-card h3 {
+        font-size: 15px;
+        margin: 0 0 6px;
+        font-weight: 600;
+      }
+      .guide-card p {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--muted);
+        line-height: 1.45;
+      }
+
       ol.steps {
         list-style: none;
         padding: 0;
@@ -336,13 +512,13 @@ const robotsContent = noindex
       ol.steps li {
         counter-increment: s;
         position: relative;
-        padding-left: 44px;
+        padding-inline-start: 44px;
         margin-bottom: 22px;
       }
       ol.steps li::before {
         content: counter(s);
         position: absolute;
-        left: 0;
+        inset-inline-start: 0;
         top: 1px;
         width: 26px;
         height: 26px;
@@ -376,14 +552,14 @@ const robotsContent = noindex
         color: var(--fg);
       }
 
-      details {
+      section details {
         border-bottom: 1px solid var(--line);
         padding: 14px 0;
       }
-      details:first-of-type {
+      section details:first-of-type {
         border-top: 1px solid var(--line);
       }
-      summary {
+      section details summary {
         cursor: pointer;
         font-weight: 600;
         list-style: none;
@@ -391,18 +567,19 @@ const robotsContent = noindex
         justify-content: space-between;
         gap: 16px;
       }
-      summary::-webkit-details-marker {
+      section details summary::-webkit-details-marker,
+      .lang-menu summary::-webkit-details-marker {
         display: none;
       }
-      summary::after {
+      section details summary::after {
         content: '+';
         color: var(--muted);
         font-weight: 400;
       }
-      details[open] summary::after {
+      section details[open] summary::after {
         content: '−';
       }
-      details p {
+      section details p {
         margin: 8px 0 0;
         color: var(--muted);
         font-size: 15px;
@@ -419,6 +596,64 @@ const robotsContent = noindex
         word-break: break-all;
       }
 
+      /* Article / guide page typography */
+      .breadcrumb {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 12px 0 24px;
+      }
+      .breadcrumb a {
+        text-decoration: none;
+      }
+      .breadcrumb a:hover {
+        color: var(--fg);
+      }
+      .article h1 {
+        font-size: clamp(28px, 5vw, 38px);
+        line-height: 1.18;
+        letter-spacing: -0.02em;
+        margin: 0 0 14px;
+      }
+      .article .lead {
+        font-size: 18px;
+        color: var(--muted);
+        margin: 0 0 28px;
+      }
+      .article h2 {
+        font-size: 20px;
+        text-transform: none;
+        letter-spacing: -0.01em;
+        color: var(--fg);
+        margin: 36px 0 12px;
+      }
+      .article p,
+      .article ul {
+        color: var(--muted);
+        font-size: 15.5px;
+      }
+      .article strong {
+        color: var(--fg);
+      }
+      .article table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 20px 0;
+        font-size: 14.5px;
+      }
+      .article th,
+      .article td {
+        text-align: start;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .article th {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .article td {
+        color: var(--muted);
+      }
+
       footer {
         border-top: 1px solid var(--line);
         padding: 32px 0 48px;
@@ -428,7 +663,41 @@ const robotsContent = noindex
       footer p {
         margin: 4px 0;
       }
+      .footer-langs {
+        margin-top: 22px;
+        padding-top: 18px;
+        border-top: 1px solid var(--line);
+      }
+      .footer-langs-title {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin: 0 0 10px;
+        font-weight: 600;
+      }
+      .footer-langs-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        line-height: 1.5;
+      }
+      .footer-langs-list a {
+        text-decoration: none;
+        color: var(--muted);
+      }
+      .footer-langs-list a:hover,
+      .footer-langs-list a[aria-current='page'] {
+        color: var(--fg);
+      }
+      .footer-langs-list a[aria-current='page'] {
+        font-weight: 600;
+      }
 
+      @media (max-width: 640px) {
+        .guide-cards {
+          grid-template-columns: 1fr;
+        }
+      }
       @media (max-width: 560px) {
         .features {
           grid-template-columns: 1fr;
@@ -449,15 +718,14 @@ const robotsContent = noindex
           padding: 48px 0;
         }
         header.top {
-          padding: 8px 0;
-        }
-        header.top nav a {
-          margin-left: 4px;
-          padding: 12px 6px;
-          display: inline-block;
-        }
-        header.top .brand {
           padding: 10px 0;
+        }
+        header.top nav {
+          gap: 10px;
+        }
+        .lang-panel {
+          grid-template-columns: 1fr;
+          width: 210px;
         }
         .meta.scan a {
           display: inline-block;
@@ -469,7 +737,7 @@ const robotsContent = noindex
   <body>
     <div class="wrap">
       <header class="top">
-        <a class="brand" href="/">
+        <a class="brand" href={homeHref}>
           <picture>
             <source type="image/webp" srcset="/icon-22.webp 1x, /icon-44.webp 2x" />
             <img src="/favicon.png" alt="" width="22" height="22" decoding="async" />
@@ -477,9 +745,28 @@ const robotsContent = noindex
           Soundpad
         </a>
         <nav aria-label="Primary">
-          <a href="/#features">Features</a>
-          <a href="/#faq">FAQ</a>
+          <a href={`${homeHref}#features`}>{navLabels.features}</a>
+          <a href="/discord-soundboard-mac/" hreflang="en">{navLabels.guides}</a>
+          <a href={`${homeHref}#faq`}>{navLabels.faq}</a>
           <a href={SITE_META.repoUrl}>GitHub</a>
+          <details class="lang-menu">
+            <summary aria-label={navLabels.languageLabel}>{locale.nativeName}</summary>
+            <div class="lang-panel" role="navigation" aria-label={navLabels.languageLabel}>
+              {
+                LOCALES.map((loc) => (
+                  <a
+                    href={localePath(loc.slug)}
+                    hreflang={loc.hreflang}
+                    lang={loc.hreflang}
+                    dir={loc.dir}
+                    aria-current={loc.slug === locale.slug ? 'page' : undefined}
+                  >
+                    {loc.nativeName}
+                  </a>
+                ))
+              }
+            </div>
+          </details>
         </nav>
       </header>
 
@@ -487,13 +774,32 @@ const robotsContent = noindex
 
       <footer>
         <p>
-          Free and open source under the <a href={`${SITE_META.repoUrl}/blob/main/LICENSE`}>MIT License</a>. Created by
-          bynarig and Claude.
+          {footerLabels.licensePrefix}{' '}
+          <a href={`${SITE_META.repoUrl}/blob/main/LICENSE`}>{footerLabels.mitLicense}</a>. {footerLabels.createdBy}
         </p>
         <p>
-          Virtual microphone built from <a href="https://github.com/ExistentialAudio/BlackHole">BlackHole</a> by
-          Existential Audio. · <a href={`${SITE_META.repoUrl}/issues`}>Report an issue</a>
+          {footerLabels.virtualMicPrefix}{' '}
+          <a href="https://github.com/ExistentialAudio/BlackHole">BlackHole</a> {footerLabels.byExistential} ·{' '}
+          <a href={`${SITE_META.repoUrl}/issues`}>{footerLabels.reportIssue}</a>
         </p>
+        <nav class="footer-langs" aria-label={footerLabels.languagesHeading}>
+          <p class="footer-langs-title">{footerLabels.languagesHeading}</p>
+          <div class="footer-langs-list">
+            {
+              LOCALES.map((loc) => (
+                <a
+                  href={localePath(loc.slug)}
+                  hreflang={loc.hreflang}
+                  lang={loc.hreflang}
+                  dir={loc.dir}
+                  aria-current={loc.slug === locale.slug ? 'page' : undefined}
+                >
+                  {loc.nativeName}
+                </a>
+              ))
+            }
+          </div>
+        </nav>
       </footer>
     </div>
   </body>
