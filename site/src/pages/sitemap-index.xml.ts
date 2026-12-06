@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 
 export const GET: APIRoute = ({ site }) => {
-  const base = site ?? new URL('https://soundpad-mac.pages.dev/');
+  const base = site ?? new URL('https://soundpad.bynarig.stream/');
   const sitemapUrl = new URL('/sitemap-0.xml', base).toString();
   const lastmod = new Date().toISOString();
 

@@ -14,6 +14,17 @@ export interface FaqItem {
   answerHtml?: string;
 }
 
+export const DEFAULT_SITE_URL = 'https://soundpad.bynarig.stream/';
+
+export interface ReleaseInfo {
+  version: string;
+  tag: string;
+  downloadUrl: string;
+  scanText?: string;
+  scanUrl?: string;
+  scanTitle?: string;
+}
+
 export function readAppVersion(): string {
   try {
     const cargoPath = path.resolve(process.cwd(), '../Cargo.toml');
@@ -41,6 +52,86 @@ export const SITE_META = {
     process.env.GOOGLE_SITE_VERIFICATION ||
     'XYFKacUAhhjbTDBe09tbpMM7ADN5_HDczBNt4GsxIAY',
 } as const;
+
+let cachedReleasePromise: Promise<ReleaseInfo> | null = null;
+
+/**
+ * Fetches latest GitHub release metadata ONCE at build time so pages ship with
+ * direct .zip links and zero runtime API requests (eliminating Lighthouse critical-path chains).
+ */
+export function getLatestRelease(): Promise<ReleaseInfo> {
+  if (!cachedReleasePromise) {
+    cachedReleasePromise = fetchLatestReleaseOnce();
+  }
+  return cachedReleasePromise;
+}
+
+async function fetchLatestReleaseOnce(): Promise<ReleaseInfo> {
+  const localVersion = readAppVersion();
+  const fallback: ReleaseInfo = {
+    version: localVersion,
+    tag: `v${localVersion}`,
+    downloadUrl: SITE_META.releasesUrl,
+  };
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch('https://api.github.com/repos/bynarig/soundpad/releases/latest', {
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'soundpad-site-build',
+      },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return fallback;
+
+    const rel = (await res.json()) as {
+      tag_name?: string;
+      html_url?: string;
+      body?: string;
+      assets?: Array<{ name?: string; browser_download_url?: string }>;
+    };
+
+    const tag = rel.tag_name || fallback.tag;
+    const version = tag.replace(/^v/i, '') || localVersion;
+    const zip = (rel.assets || []).find((a) => a.name && /\.zip$/i.test(a.name));
+    const info: ReleaseInfo = {
+      version,
+      tag,
+      downloadUrl: zip?.browser_download_url || fallback.downloadUrl,
+    };
+
+    const m = /<!-- virus-scan: (\{.*?\}) -->/.exec(rel.body || '');
+    if (m) {
+      try {
+        const scan = JSON.parse(m[1]) as {
+          date?: string;
+          clamav?: string;
+          file?: string;
+          sha256?: string;
+          virustotal?: { malicious: number; engines: number; url: string };
+        };
+        const parts = ['ClamAV: ' + (scan.clamav === 'clean' ? 'clean' : 'see report')];
+        if (scan.virustotal) {
+          parts.push(`VirusTotal: ${scan.virustotal.malicious}/${scan.virustotal.engines}`);
+        }
+        info.scanText = `✓ ${scan.date || ''} · ${parts.join(' · ')}`.trim();
+        info.scanUrl = scan.virustotal?.url || rel.html_url || SITE_META.releasesUrl;
+        if (scan.file && scan.sha256) {
+          info.scanTitle = `${scan.file} · SHA-256 ${scan.sha256}`;
+        }
+      } catch {
+        // Ignore malformed scan metadata.
+      }
+    }
+
+    return info;
+  } catch {
+    return fallback;
+  }
+}
 
 export const FEATURES: Feature[] = [
   {

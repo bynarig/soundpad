@@ -1,12 +1,13 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SITE_META, readAppVersion } from '../data/landing';
+import { DEFAULT_SITE_URL, getLatestRelease } from '../data/landing';
 
-const siteBase = Astro.site ?? new URL('https://soundpad-mac.pages.dev/');
+const siteBase = Astro.site ?? new URL(DEFAULT_SITE_URL);
 const pagePath = '/discord-soundboard-mac/';
 const pageUrl = new URL(pagePath, siteBase).toString();
 const homeUrl = new URL('/', siteBase).toString();
-const appVersion = readAppVersion();
+const release = await getLatestRelease();
+const appVersion = release.version;
 const buildDate = new Date().toISOString().slice(0, 10);
 
 const faqs = [
@@ -104,7 +105,7 @@ const jsonLd = [
     </p>
 
     <p>
-      <a class="btn" href={SITE_META.releasesUrl}>Download Soundpad v{appVersion} for Mac</a>
+      <a class="btn" href={release.downloadUrl}>Download Soundpad v{appVersion} for Mac</a>
     </p>
     <p class="meta">Updated {buildDate} · Free &amp; MIT open source · Apple silicon &amp; Intel</p>
 
@@ -113,7 +114,7 @@ const jsonLd = [
       <li>
         <strong>Install Soundpad and the built-in virtual mic</strong>
         <p>
-          Download the latest <a href={SITE_META.releasesUrl}>Soundpad release</a>, move <code>Soundpad.app</code> to
+          Download the latest <a href={release.downloadUrl}>Soundpad release</a>, move <code>Soundpad.app</code> to
           Applications, launch it, and click <em>Install</em> on the virtual microphone banner. macOS asks for your
           password once to register <strong>Soundpad Virtual Mic</strong>.
         </p>

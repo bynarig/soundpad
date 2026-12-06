@@ -17,7 +17,7 @@ function xmlEscape(value: string): string {
 }
 
 export const GET: APIRoute = ({ site }) => {
-  const base = site ?? new URL('https://soundpad-mac.pages.dev/');
+  const base = site ?? new URL('https://soundpad.bynarig.stream/');
   const lastmod = new Date().toISOString();
   const rootUrl = new URL('/', base).toString();
 

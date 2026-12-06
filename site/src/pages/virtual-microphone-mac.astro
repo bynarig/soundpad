@@ -1,12 +1,13 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SITE_META, readAppVersion } from '../data/landing';
+import { DEFAULT_SITE_URL, SITE_META, getLatestRelease } from '../data/landing';
 
-const siteBase = Astro.site ?? new URL('https://soundpad-mac.pages.dev/');
+const siteBase = Astro.site ?? new URL(DEFAULT_SITE_URL);
 const pagePath = '/virtual-microphone-mac/';
 const pageUrl = new URL(pagePath, siteBase).toString();
 const homeUrl = new URL('/', siteBase).toString();
-const appVersion = readAppVersion();
+const release = await getLatestRelease();
+const appVersion = release.version;
 const buildDate = new Date().toISOString().slice(0, 10);
 
 const faqs = [
@@ -81,7 +82,7 @@ const jsonLd = [
     </p>
 
     <p>
-      <a class="btn" href={SITE_META.releasesUrl}>Download Soundpad v{appVersion} for Mac</a>
+      <a class="btn" href={release.downloadUrl}>Download Soundpad v{appVersion} for Mac</a>
     </p>
     <p class="meta">Updated {buildDate} · Native Rust audio engine · Open-source CoreAudio HAL driver</p>
 

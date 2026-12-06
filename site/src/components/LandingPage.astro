@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SITE_META, readAppVersion } from '../data/landing';
+import { DEFAULT_SITE_URL, SITE_META, getLatestRelease } from '../data/landing';
 import { localePath } from '../data/i18n/locales';
 import type { LandingCopy, LocaleMeta } from '../data/i18n/types';
 
@@ -10,10 +10,10 @@ interface Props {
 }
 
 const { locale, copy } = Astro.props;
-const siteBase = Astro.site ?? new URL('https://soundpad-mac.pages.dev/');
+const siteBase = Astro.site ?? new URL(DEFAULT_SITE_URL);
 const path = localePath(locale.slug);
 const pageUrl = new URL(path, siteBase).toString();
-const appVersion = readAppVersion();
+const release = await getLatestRelease();
 const buildDate = new Date().toISOString().slice(0, 10);
 
 const jsonLd: Record<string, unknown>[] = [
@@ -34,11 +34,11 @@ const jsonLd: Record<string, unknown>[] = [
     applicationCategory: 'MultimediaApplication',
     applicationSubCategory: 'Soundboard',
     operatingSystem: 'macOS 26 or later',
-    softwareVersion: appVersion,
+    softwareVersion: release.version,
     dateModified: buildDate,
     inLanguage: locale.hreflang,
     url: pageUrl,
-    downloadUrl: SITE_META.releasesUrl,
+    downloadUrl: release.downloadUrl,
     installUrl: `${pageUrl}#install`,
     releaseNotes: SITE_META.releasesUrl,
     image: new URL('/og-image.png', siteBase).toString(),
@@ -102,7 +102,7 @@ const isTerminalAnswer = (ans: string) => ans.trim().startsWith('xattr ');
       </picture>
       <h1>{copy.hero.h1}</h1>
       <p class="lead">{copy.hero.lead}</p>
-      <a class="btn" id="download" href={SITE_META.releasesUrl} data-download-prefix={copy.hero.downloadPrefix}>
+      <a class="btn" id="download" href={release.downloadUrl}>
         <svg
           aria-hidden="true"
           viewBox="0 0 16 16"
@@ -114,14 +114,16 @@ const isTerminalAnswer = (ans: string) => ans.trim().startsWith('xattr ');
         >
           <path d="M8 2v9M4 7.5 8 11.5 12 7.5M3 14h10"></path>
         </svg>
-        <span id="download-label">{copy.hero.downloadPrefix} v{appVersion}</span>
+        <span id="download-label">{copy.hero.downloadPrefix} {release.tag}</span>
       </a>
       <div class="meta">
         <span>{copy.hero.metaMacOS}</span> · <span>{copy.hero.metaArch}</span> ·{' '}
         <a href={SITE_META.repoUrl}>{copy.hero.metaOpenSource}</a>
       </div>
       <div class="meta scan">
-        <a id="scan" href={SITE_META.releasesUrl}>{copy.hero.scanLink}</a>
+        <a id="scan" href={release.scanUrl || SITE_META.releasesUrl} title={release.scanTitle}>
+          {release.scanText || copy.hero.scanLink}
+        </a>
       </div>
 
       <div class="keys" aria-hidden="true">
@@ -132,7 +134,7 @@ const isTerminalAnswer = (ans: string) => ans.trim().startsWith('xattr ');
       <figure class="shot">
         <img
           src="/screenshots/icons-975.webp"
-          srcset="/screenshots/icons-975.webp 975w, /screenshots/icons-1950.webp 1950w"
+          srcset="/screenshots/icons-640.webp 640w, /screenshots/icons-975.webp 975w, /screenshots/icons-1950.webp 1950w"
           sizes="(max-width: 992px) calc(100vw - 32px), 960px"
           width="975"
           height="640"
@@ -163,8 +165,8 @@ const isTerminalAnswer = (ans: string) => ans.trim().startsWith('xattr ');
         <figure>
           <img
             src="/screenshots/list-975.webp"
-            srcset="/screenshots/list-975.webp 975w, /screenshots/list-1950.webp 1950w"
-            sizes="(max-width: 560px) calc(100vw - 40px), 420px"
+            srcset="/screenshots/list-640.webp 640w, /screenshots/list-975.webp 975w, /screenshots/list-1950.webp 1950w"
+            sizes="(max-width: 560px) calc(100vw - 40px), 400px"
             width="975"
             height="640"
             loading="lazy"
@@ -176,8 +178,8 @@ const isTerminalAnswer = (ans: string) => ans.trim().startsWith('xattr ');
         <figure>
           <img
             src="/screenshots/settings-520.webp"
-            srcset="/screenshots/settings-520.webp 520w, /screenshots/settings-1040.webp 1040w"
-            sizes="(max-width: 560px) 340px, 270px"
+            srcset="/screenshots/settings-520.webp 520w, /screenshots/settings-600.webp 600w, /screenshots/settings-680.webp 680w, /screenshots/settings-1040.webp 1040w"
+            sizes="(max-width: 560px) min(calc(100vw - 40px), 340px), 260px"
             width="520"
             height="531"
             loading="lazy"
@@ -246,44 +248,4 @@ const isTerminalAnswer = (ans: string) => ans.trim().startsWith('xattr ');
       }
     </section>
   </main>
-
-  <script is:inline>
-    function updateDownloadButton() {
-      fetch('https://api.github.com/repos/bynarig/soundpad/releases/latest')
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
-        .then((rel) => {
-          const zip = (rel.assets || []).find((a) => /\.zip$/i.test(a.name));
-          const dl = document.getElementById('download');
-          const label = document.getElementById('download-label');
-          if (zip && dl) dl.href = zip.browser_download_url;
-          if (rel.tag_name && label && dl) {
-            const prefix = dl.getAttribute('data-download-prefix') || 'Download';
-            label.textContent = prefix + ' ' + rel.tag_name;
-          }
-          showScan(rel);
-        })
-        .catch(() => {});
-    }
-    function showScan(rel) {
-      const m = /<!-- virus-scan: (\{.*?\}) -->/.exec(rel.body || '');
-      if (!m) return;
-      let scan;
-      try {
-        scan = JSON.parse(m[1]);
-      } catch {
-        return;
-      }
-      const vt = scan.virustotal;
-      const parts = ['ClamAV: ' + (scan.clamav === 'clean' ? 'clean' : 'see report')];
-      if (vt) parts.push('VirusTotal: ' + vt.malicious + '/' + vt.engines);
-      const link = document.getElementById('scan');
-      if (!link) return;
-      link.textContent = '✓ ' + scan.date + ' · ' + parts.join(' · ');
-      link.href = vt ? vt.url : rel.html_url;
-      link.title = scan.file + ' · SHA-256 ' + scan.sha256;
-    }
-    const later = window.requestIdleCallback || ((f) => setTimeout(f, 1));
-    if (document.readyState === 'complete') later(updateDownloadButton);
-    else window.addEventListener('load', () => later(updateDownloadButton));
-  </script>
 </BaseLayout>

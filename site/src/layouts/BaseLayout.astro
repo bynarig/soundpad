@@ -67,7 +67,7 @@ const {
   homeHref = '/',
 } = Astro.props;
 
-const siteBase = Astro.site ?? new URL('https://soundpad-mac.pages.dev/');
+const siteBase = Astro.site ?? new URL('https://soundpad.bynarig.stream/');
 const canonicalUrl = new URL(canonicalPath, siteBase).toString();
 const ogImageUrl = new URL('/og-image.png', siteBase).toString();
 const robotsContent = noindex
@@ -141,7 +141,6 @@ const robotsContent = noindex
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="sitemap" href="/sitemap-index.xml" />
-    <link rel="preconnect" href="https://api.github.com" crossorigin />
 
     {
       preloadHero && (
@@ -149,7 +148,7 @@ const robotsContent = noindex
           rel="preload"
           as="image"
           href="/screenshots/icons-975.webp"
-          imagesrcset="/screenshots/icons-975.webp 975w, /screenshots/icons-1950.webp 1950w"
+          imagesrcset="/screenshots/icons-640.webp 640w, /screenshots/icons-975.webp 975w, /screenshots/icons-1950.webp 1950w"
           imagesizes="(max-width: 992px) calc(100vw - 32px), 960px"
           fetchpriority="high"
         />

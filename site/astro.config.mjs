@@ -5,7 +5,7 @@ import { defineConfig } from 'astro/config';
 const rawSiteUrl =
   process.env.SITE_URL ||
   process.env.CF_PAGES_URL ||
-  'https://soundpad-mac.pages.dev';
+  'https://soundpad.bynarig.stream';
 
 const site = rawSiteUrl.endsWith('/') ? rawSiteUrl : `${rawSiteUrl}/`;
 
