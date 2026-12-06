@@ -365,6 +365,27 @@ enum SwiftTests {
             expect(updater.availableUpdate == nil && updater.readyUpdate == nil, "fresh updater has no pending update")
         }
 
+        test("icon view: Finder-style responsive spacing shrinks to minSpacing before wrapping") {
+            let iconSize: Double = 143 // tileWidth = 163
+            // 4 columns exact minimum width: 2*20 + 4*163 + 3*12 = 728
+            expect(SoundGridLayout.columns(for: 728, iconSize: iconSize) == 4, "4 columns fit at exact minimum width")
+            expect(abs(SoundGridLayout.effectiveSpacing(for: 728, iconSize: iconSize) - 12) < 0.01, "gap hits minSpacing right at breakpoint")
+
+            // Widening stretches spacing smoothly before 5th column fits (903)
+            let gapWide = SoundGridLayout.effectiveSpacing(for: 840, iconSize: iconSize)
+            let gapMid = SoundGridLayout.effectiveSpacing(for: 780, iconSize: iconSize)
+            expect(SoundGridLayout.columns(for: 840, iconSize: iconSize) == 4, "still 4 columns below 5-col threshold")
+            expect(gapWide > gapMid && gapMid > 12, "spacing stretches as window widens and shrinks as it narrows")
+
+            // Narrowing 1pt below 728 wraps to 3 columns and redistributes extra space
+            expect(SoundGridLayout.columns(for: 727, iconSize: iconSize) == 3, "wraps to 3 columns once gap cannot shrink below minSpacing")
+            expect(SoundGridLayout.effectiveSpacing(for: 727, iconSize: iconSize) > 50, "remaining 3 columns spread evenly across row")
+
+            // Very narrow or zero width never crashes or returns 0 columns
+            expect(SoundGridLayout.columns(for: 0, iconSize: iconSize) == 1, "zero width clamps to 1 column")
+            expect(SoundGridLayout.columns(for: 100, iconSize: iconSize) == 1, "narrow width clamps to 1 column")
+        }
+
         print("\n\(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)
     }

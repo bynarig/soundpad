@@ -165,35 +165,30 @@ struct SoundGrid<Menu: View>: View {
     @ViewBuilder let menu: (Set<UInt64>) -> Menu
 
     @State private var cursor = GridSelection()
-    @State private var width: CGFloat = 600
+    @State private var availableWidth: CGFloat = 0
     @FocusState private var focused: Bool
 
-    private let spacing: CGFloat = 12
-    private let padding: CGFloat = 20
-    private var tileWidth: CGFloat { iconSize + 20 }
-    private var columns: Int { columns(for: width) }
-    private func columns(for width: CGFloat) -> Int {
-        max(1, Int((width - padding * 2 + spacing) / (tileWidth + spacing)))
+    private var tileWidth: CGFloat { SoundGridLayout.tileWidth(for: iconSize) }
+    private var columns: Int {
+        SoundGridLayout.columns(for: availableWidth > 0 ? availableWidth : 600, iconSize: iconSize)
     }
 
     var body: some View {
-        // Size the grid from the space we're offered, never from the grid itself:
-        // measuring the grid made a too-wide grid keep its columns and push the
-        // whole window layout sideways when the sidebar grew.
-        GeometryReader { geo in
-            grid(columns: columns(for: geo.size.width))
-                .onAppear { width = geo.size.width }
-                .onChange(of: geo.size.width) { _, w in width = w }
-        }
-    }
-
-    private func grid(columns: Int) -> some View {
+        // Keep ScrollView at the root (never inside GeometryReader) so macOS
+        // safeAreaInsets and scrollbar layout stay locked to the window edges
+        // during live resize. Flexible tracks distribute extra horizontal width
+        // evenly between tiles like Finder, shrinking down to minSpacing before
+        // wrapping a tile onto the next row, and never overflowing horizontally.
         ScrollViewReader { proxy in
-            ScrollView {
-                // A fixed number of fixed-width columns, pinned to the left like
-                // Finder: icons only move when a whole column fits or doesn't.
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(tileWidth), spacing: spacing, alignment: .top), count: columns),
-                          alignment: .leading, spacing: spacing) {
+            ScrollView(.vertical) {
+                LazyVGrid(
+                    columns: Array(
+                        repeating: GridItem(.flexible(minimum: 0), spacing: SoundGridLayout.minSpacing, alignment: .top),
+                        count: columns
+                    ),
+                    alignment: .center,
+                    spacing: SoundGridLayout.rowSpacing
+                ) {
                     ForEach(sounds) { sound in
                         SoundTile(sound: sound, iconSize: iconSize, selected: selection.contains(sound.id))
                             .frame(width: tileWidth)
@@ -208,8 +203,21 @@ struct SoundGrid<Menu: View>: View {
                             .id(sound.id)
                     }
                 }
-                .padding(padding)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(.horizontal, SoundGridLayout.minEdgePadding)
+                .padding(.vertical, SoundGridLayout.minEdgePadding)
+                .frame(maxWidth: .infinity, alignment: .top)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                guard w > 0 else { return }
+                let legacyGutter = NSScroller.preferredScrollerStyle == .legacy
+                    ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+                    : 0
+                let inner = max(0, w - legacyGutter)
+                if abs(inner - availableWidth) > 0.5 { availableWidth = inner }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width } action: { _, inner in
+                if inner > 0, abs(inner - availableWidth) > 0.5 { availableWidth = inner }
             }
             .background {
                 // Clicking empty space deselects, like Finder.
@@ -242,11 +250,12 @@ struct SoundGrid<Menu: View>: View {
                 return .handled
             }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+                let cols = columns
                 let step = switch press.key {
                 case .leftArrow: -1
                 case .rightArrow: 1
-                case .upArrow: -columns
-                default: columns
+                case .upArrow: -cols
+                default: cols
                 }
                 guard let id = move(by: step, extend: press.modifiers.contains(.shift)) else { return .ignored }
                 withAnimation(.smooth(duration: 0.2)) { proxy.scrollTo(id) }
@@ -283,6 +292,52 @@ struct SoundGrid<Menu: View>: View {
         guard let id = cursor.target(moving: step, in: ids, selection: selection) else { return nil }
         selection = extend ? cursor.extend(to: id, in: ids, selection: selection) : cursor.select(id)
         return id
+    }
+}
+
+/// Finder-style responsive icon grid geometry, kept apart from the view so it
+/// can be tested (macos/Tests).
+///
+/// Tiles keep a fixed width (`iconSize + 20`). As the viewport widens or narrows,
+/// flexible column tracks stretch or shrink the space between tiles down to
+/// `minSpacing`; only once the gap cannot shrink further does a tile wrap onto
+/// the next row.
+struct SoundGridLayout {
+    static let minSpacing: CGFloat = 12
+    static let rowSpacing: CGFloat = 12
+    static let minEdgePadding: CGFloat = 20
+
+    static func tileWidth(for iconSize: Double) -> CGFloat {
+        CGFloat(iconSize) + 20
+    }
+
+    /// Largest column count that fits inside `availableWidth` without shrinking
+    /// the gap between adjacent tiles below `minSpacing`.
+    static func columns(
+        for availableWidth: CGFloat,
+        iconSize: Double,
+        minSpacing: CGFloat = minSpacing,
+        edgePadding: CGFloat = minEdgePadding
+    ) -> Int {
+        let tile = tileWidth(for: iconSize)
+        let usable = availableWidth - edgePadding * 2
+        guard usable > 0, tile > 0 else { return 1 }
+        return max(1, Int(floor((usable + minSpacing) / (tile + minSpacing))))
+    }
+
+    /// Effective visual gap between adjacent tiles when `columns` equal flexible
+    /// tracks fill `availableWidth` (always `>= minSpacing` when `columns >= 2`).
+    static func effectiveSpacing(
+        for availableWidth: CGFloat,
+        iconSize: Double,
+        minSpacing: CGFloat = minSpacing,
+        edgePadding: CGFloat = minEdgePadding
+    ) -> CGFloat {
+        let cols = columns(for: availableWidth, iconSize: iconSize, minSpacing: minSpacing, edgePadding: edgePadding)
+        let tile = tileWidth(for: iconSize)
+        let usable = max(0, availableWidth - edgePadding * 2)
+        let trackWidth = (usable - minSpacing * CGFloat(cols - 1)) / CGFloat(cols)
+        return minSpacing + max(0, trackWidth - tile)
     }
 }
 
