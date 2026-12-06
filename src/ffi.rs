@@ -148,3 +148,77 @@ pub unsafe extern "C" fn sp_string_free(s: *mut c_char) {
 pub extern "C" fn sp_cli_main() -> i32 {
     guard(1, crate::cli::run)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn take_c_string(ptr: *mut c_char) -> String {
+        assert!(!ptr.is_null());
+        let s = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
+        unsafe { sp_string_free(ptr) };
+        s
+    }
+
+    #[test]
+    fn guard_catches_panics_and_to_c_strips_nuls() {
+        assert_eq!(guard(42, || 7), 7);
+        assert_eq!(guard(42, || panic!("boom")), 42);
+
+        let s = to_c("hello\0world".into());
+        assert_eq!(take_c_string(s), "helloworld");
+
+        // Null pointers are safe no-ops.
+        unsafe {
+            sp_string_free(std::ptr::null_mut());
+            sp_core_free(std::ptr::null_mut());
+        }
+    }
+
+    #[test]
+    fn ffi_core_state_commands_tick_and_playback_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("soundpad-ffi-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = dir.join("soundpad.json");
+        let core = Box::into_raw(Box::new(SPCore(Core::headless(cfg))));
+
+        unsafe {
+            // Initial state serializes cleanly as JSON.
+            let state_json = take_c_string(sp_core_state(core));
+            let val: serde_json::Value = serde_json::from_str(&state_json).unwrap();
+            assert_eq!(val["sounds"].as_array().unwrap().len(), 0);
+            assert_eq!(val["settings"]["overlap"], false);
+
+            // Valid command returns NULL and updates state.
+            let ok_cmd = CString::new(r#"{"cmd":"set_overlap","on":true}"#).unwrap();
+            assert!(sp_core_command(core, ok_cmd.as_ptr()).is_null());
+            let state_json = take_c_string(sp_core_state(core));
+            let val: serde_json::Value = serde_json::from_str(&state_json).unwrap();
+            assert_eq!(val["settings"]["overlap"], true);
+
+            // Invalid JSON and domain errors return non-null error strings.
+            let bad_json = CString::new("{not json").unwrap();
+            let err = take_c_string(sp_core_command(core, bad_json.as_ptr()));
+            assert!(err.starts_with("bad command"));
+
+            let unknown_sound = CString::new(r#"{"cmd":"play","id":999}"#).unwrap();
+            let err = take_c_string(sp_core_command(core, unknown_sound.as_ptr()));
+            assert_eq!(err, "unknown sound");
+
+            // Playback query fills the plain C struct.
+            let mut pb = SPPlayback { sound_id: 9, position: 1.0, duration: 2.0, paused: true, voices: 3, peak: 0.5 };
+            sp_core_playback(core, &mut pb);
+            assert_eq!(pb.sound_id, 0);
+            assert_eq!(pb.voices, 0);
+            assert!(!pb.paused);
+
+            // Tick runs cleanly without panicking.
+            let _ = sp_core_tick(core);
+
+            sp_core_free(core);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

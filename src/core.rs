@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::audio::decode;
 use crate::audio::engine::{self, AudioEngine, DeviceInfo};
 use crate::audio::player::{OutputKind, PlaybackInfo, PlaybackMode, Player};
+use crate::audio::routing;
 use crate::hotkeys::{self, Action, Hotkeys};
 use crate::library::{self, Loader, SavedPlaylist, SavedSound, SavedState, Settings};
 use crate::virtual_mic;
@@ -300,6 +301,7 @@ pub struct Core {
     dirty_since: Option<Instant>,
     reopen_at: Option<Instant>,
     last_default_check: Instant,
+    last_routing_check: Instant,
     driver_job: Option<(bool, crossbeam_channel::Receiver<Result<(), String>>)>,
     await_virtual_mic_until: Option<Instant>,
     wake: Waker,
@@ -314,7 +316,7 @@ impl Core {
 
     /// The same core without audio devices or global hotkeys, for tests.
     #[cfg(test)]
-    fn headless(config_path: PathBuf) -> Self {
+    pub(crate) fn headless(config_path: PathBuf) -> Self {
         Self::build(config_path, Arc::new(|| {}), false)
     }
 
@@ -346,6 +348,7 @@ impl Core {
             dirty_since: None,
             reopen_at: None,
             last_default_check: Instant::now(),
+            last_routing_check: Instant::now(),
             driver_job: None,
             await_virtual_mic_until: None,
             wake,
@@ -553,21 +556,34 @@ impl Core {
             C::SetSpeakerDevice { id } => {
                 self.settings.speaker_device = id.clone();
                 self.mark_dirty();
-                self.engine.set_output(OutputKind::Speakers, Some(id.as_deref().unwrap_or("")))?;
+                if self.hardware {
+                    self.engine.set_output(OutputKind::Speakers, Some(id.as_deref().unwrap_or("")))?;
+                }
             }
             C::SetMicDevice { id } => {
                 self.settings.mic_device = id.clone();
                 self.settings.mic_device_chosen = true;
                 self.mark_dirty();
-                self.engine.set_output(OutputKind::VirtualMic, id.as_deref())?;
+                if self.hardware {
+                    self.engine.set_output(OutputKind::VirtualMic, id.as_deref())?;
+                    if let Err(e) = self.sync_mic_passthrough() {
+                        self.notify(e);
+                    }
+                }
             }
             C::SetInputDevice { id } => {
                 self.settings.input_device = id.clone();
                 self.mark_dirty();
-                self.refresh_device_lists();
-                self.engine.set_input(id.as_deref())?;
+                if self.hardware {
+                    self.refresh_device_lists();
+                    self.sync_mic_passthrough()?;
+                }
             }
-            C::RefreshDevices => self.refresh_device_lists(),
+            C::RefreshDevices => {
+                if self.hardware {
+                    self.refresh_device_lists();
+                }
+            }
             C::InstallDriver => self.start_driver_job(true),
             C::UninstallDriver => self.start_driver_job(false),
             C::UseVirtualMic => {
@@ -690,6 +706,15 @@ impl Core {
             self.refresh_device_lists();
             self.open_devices();
             changed = true;
+        }
+        if self.hardware
+            && self.settings.input_device.is_some()
+            && self.last_routing_check.elapsed() >= Duration::from_millis(500)
+        {
+            self.last_routing_check = Instant::now();
+            if let Ok(true) = self.sync_mic_passthrough() {
+                changed = true;
+            }
         }
         if self.last_default_check.elapsed() > Duration::from_secs(2) {
             self.last_default_check = Instant::now();
@@ -981,10 +1006,62 @@ impl Core {
         if let Err(e) = self.engine.set_output(OutputKind::VirtualMic, mic.as_deref()) {
             self.notify(e);
         }
-        let input = self.settings.input_device.clone();
-        if let Err(e) = self.engine.set_input(input.as_deref()) {
+        if let Err(e) = self.sync_mic_passthrough() {
             self.notify(e);
         }
+    }
+
+    /// Keep live microphone passthrough active only when another app is
+    /// recording from the virtual mic and isn't already recording directly
+    /// from the physical mic. Never queries input devices when passthrough is
+    /// turned off (`settings.input_device.is_none()`), preserving macOS
+    /// microphone privacy behavior.
+    fn sync_mic_passthrough(&mut self) -> Result<bool, String> {
+        let before = self.engine.input_device().map(|d| d.id.clone());
+        if !self.hardware
+            || self.settings.input_device.is_none()
+            || self.engine.output(OutputKind::VirtualMic).is_none()
+        {
+            let _ = self.engine.set_input(None);
+            return Ok(before.is_some());
+        }
+
+        let mic_out = self.engine.output(OutputKind::VirtualMic).map(|o| o.device.clone());
+        let default_input =
+            if self.settings.input_device.as_deref() == Some("") { engine::default_input_id() } else { None };
+        let need_refresh = self.in_devices.is_empty()
+            || default_input.as_ref().is_some_and(|id| !self.in_devices.iter().any(|d| &d.id == id))
+            || self
+                .settings
+                .input_device
+                .as_deref()
+                .is_some_and(|id| !id.is_empty() && !self.in_devices.iter().any(|d| d.id == id));
+        if need_refresh {
+            self.in_devices = engine::input_devices();
+        }
+
+        let clients = routing::active_input_clients().map_err(|_| ());
+        let fallback = if clients.is_err() {
+            mic_out
+                .as_ref()
+                .and_then(|o| routing::recording_side_uid(o, &self.in_devices))
+                .and_then(|uid| routing::device_is_running_somewhere(&uid))
+        } else {
+            None
+        };
+
+        let (_decision, target_id) = routing::evaluate_passthrough(
+            mic_out.as_ref(),
+            self.settings.input_device.as_deref(),
+            default_input.as_deref(),
+            &self.in_devices,
+            clients.as_deref().map_err(|&()| ()),
+            fallback,
+        );
+
+        let res = self.engine.set_input(target_id.as_deref());
+        let after = self.engine.input_device().map(|d| d.id.clone());
+        res.map(|()| before != after)
     }
 
     fn refresh_device_lists(&mut self) {
@@ -1027,6 +1104,9 @@ impl Core {
         self.settings.mic_device = Some(id.clone());
         self.settings.mic_device_chosen = true;
         if let Err(e) = self.engine.set_output(OutputKind::VirtualMic, Some(&id)) {
+            self.notify(e);
+        }
+        if let Err(e) = self.sync_mic_passthrough() {
             self.notify(e);
         }
         self.mark_dirty();
@@ -1554,5 +1634,50 @@ mod tests {
         add(&mut core, &[&text]);
         assert_eq!(core.state().messages.len(), 1);
         assert!(core.state().messages.is_empty(), "state() hands each message to the UI once");
+    }
+
+    #[test]
+    fn transport_capture_and_device_setting_commands() {
+        let dir = tmpdir("transport-devices");
+        let (a, b) = (wav(&dir, "a.wav"), wav(&dir, "b.wav"));
+        let mut core = core_in(&dir);
+
+        // Next/previous on an empty library fail cleanly.
+        assert_eq!(core.command(Command::Next), Err("Nothing to play".into()));
+        assert_eq!(core.command(Command::Previous), Err("Nothing to play".into()));
+
+        add(&mut core, &[&a, &b]);
+        wait_loaded(&mut core);
+        assert!(core.command(Command::Next).is_ok());
+        assert!(core.command(Command::Previous).is_ok());
+        assert!(core.command(Command::TogglePause).is_ok());
+        assert!(core.command(Command::Seek { secs: 0.05 }).is_ok());
+        assert!(core.command(Command::SeekBy { secs: 0.02 }).is_ok());
+        assert!(core.command(Command::Stop).is_ok());
+        assert!(core.command(Command::SetOverlap { on: true }).is_ok());
+        assert!(core.settings.overlap);
+        assert!(core.command(Command::BeginCapture).is_ok());
+        assert!(core.capturing);
+        assert!(core.command(Command::EndCapture).is_ok());
+        assert!(!core.capturing);
+
+        // Device settings update cleanly and persist across toggling virtual mic off/on.
+        core.command(Command::SetSpeakerDevice { id: Some("coreaudio:BuiltInSpeakerDevice".into()) }).unwrap();
+        core.command(Command::SetMicDevice { id: Some("coreaudio:Soundpad Virtual Mic_2_UID".into()) }).unwrap();
+        core.command(Command::SetInputDevice { id: Some("".into()) }).unwrap();
+        assert!(core.settings.mic_device_chosen);
+        assert_eq!(core.settings.input_device.as_deref(), Some(""));
+        core.command(Command::SetMicDevice { id: None }).unwrap();
+        core.command(Command::SetMicDevice { id: Some("coreaudio:Soundpad Virtual Mic_2_UID".into()) }).unwrap();
+        assert_eq!(core.settings.input_device.as_deref(), Some(""), "input setting survives virtual mic toggle");
+        core.command(Command::RefreshDevices).unwrap();
+
+        // Feed device displays as "Soundpad Virtual Mic" in DeviceView.
+        let feed = DeviceView::from(&DeviceInfo {
+            id: "coreaudio:Soundpad Virtual Mic_2_UID".into(),
+            name: virtual_mic::FEED_NAME.into(),
+        });
+        assert_eq!(feed.name, virtual_mic::DEVICE_NAME);
+        assert!(feed.is_virtual && feed.is_soundpad);
     }
 }

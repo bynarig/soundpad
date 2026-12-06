@@ -22,12 +22,14 @@ pub struct DeviceInfo {
 }
 
 /// Names of known virtual loopback drivers that can act as a microphone.
-const VIRTUAL_HINTS: &[&str] = &["blackhole", "loopback", "soundflower", "vb-cable", "vb-audio", "virtual", "soundpad"];
+const VIRTUAL_HINTS: &[&str] =
+    &["blackhole", "loopback", "soundflower", "vb-cable", "vb-audio", "virtual", "soundpad", "teams", "eqmac"];
 
 impl DeviceInfo {
     pub fn looks_virtual(&self) -> bool {
         let n = self.name.to_lowercase();
         VIRTUAL_HINTS.iter().any(|h| n.contains(h))
+            || super::routing::device_is_virtual_transport(super::routing::device_uid_from_id(&self.id))
     }
 }
 
@@ -86,6 +88,7 @@ struct OpenInput {
     _stream: Stream,
     device: DeviceInfo,
     rate: u32,
+    out_rate: u32,
 }
 
 pub struct AudioEngine {
@@ -167,26 +170,54 @@ impl AudioEngine {
 
     /// Start (or stop with `None`) live microphone passthrough into the virtual mic.
     pub fn set_input(&mut self, device_id: Option<&str>) -> Result<(), String> {
-        self.player.set_mic_input(None);
-        self.input = None;
         let (Some(id), Some(out)) = (device_id, self.mic_out.as_ref()) else {
+            self.player.set_mic_input(None);
+            self.input = None;
             return Ok(());
         };
-        let dev = if id.is_empty() {
-            pick_default_input(default_input_id().as_deref(), &input_devices()).and_then(|id| find_device(&id))
+        let out_rate = out.sample_rate;
+        let out_uid = super::routing::device_uid_from_id(&out.device.id).to_string();
+        let out_rec_name = crate::virtual_mic::recording_side(&out.device.name).to_string();
+
+        let target_id = if id.is_empty() {
+            pick_default_input(default_input_id().as_deref(), &input_devices())
         } else {
-            find_device(id)
+            Some(id.to_string())
         };
-        let Some(dev) = dev else {
+        let Some(target_id) = target_id else {
+            self.player.set_mic_input(None);
+            self.input = None;
+            let e = "No microphone found".to_string();
+            self.last_error = Some(e.clone());
+            return Err(e);
+        };
+
+        // Keep the existing input stream running seamlessly if nothing changed.
+        if self.input.as_ref().is_some_and(|i| i.device.id == target_id && i.out_rate == out_rate) {
+            return Ok(());
+        }
+
+        self.player.set_mic_input(None);
+        self.input = None;
+
+        let Some(dev) = find_device(&target_id) else {
             let e =
                 if id.is_empty() { "No microphone found".to_string() } else { format!("Input device not found: {id}") };
             self.last_error = Some(e.clone());
             return Err(e);
         };
-        match open_input(&dev, out.sample_rate, self.lost.clone()) {
+        if let Some(dev_info) = info(&dev) {
+            let dev_uid = super::routing::device_uid_from_id(&dev_info.id);
+            if dev_info.looks_virtual() || dev_uid == out_uid || dev_info.name == out_rec_name {
+                let e = format!("cannot open microphone \"{}\": virtual loopback blocked", dev_info.name);
+                self.last_error = Some(e.clone());
+                return Err(e);
+            }
+        }
+        match open_input(&dev, out_rate, self.lost.clone()) {
             Ok((stream, mic, device, rate)) => {
                 self.player.set_mic_input(Some(mic));
-                self.input = Some(OpenInput { _stream: stream, device, rate });
+                self.input = Some(OpenInput { _stream: stream, device, rate, out_rate });
                 Ok(())
             }
             Err(e) => {
@@ -374,4 +405,63 @@ where
         None,
     )
     .map_err(err_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dev(id: &str, name: &str) -> DeviceInfo {
+        DeviceInfo { id: id.into(), name: name.into() }
+    }
+
+    #[test]
+    fn looks_virtual_detects_known_drivers_and_allows_real_mics() {
+        for name in [
+            "BlackHole 2ch",
+            "Soundpad Virtual Mic",
+            "Soundpad Virtual Mic Feed",
+            "Microsoft Teams Audio",
+            "Loopback Audio",
+            "VB-Cable",
+            "eqMac",
+        ] {
+            assert!(dev("test", name).looks_virtual(), "{name} should look virtual");
+        }
+        for name in ["MacBook Pro Microphone", "Blue Yeti Stereo Microphone", "AirPods Pro"] {
+            assert!(!dev("test", name).looks_virtual(), "{name} should look physical");
+        }
+    }
+
+    #[test]
+    fn pick_buffer_clamps_to_supported_range() {
+        assert!(matches!(
+            pick_buffer(&SupportedBufferSize::Range { min: 64, max: 4096 }),
+            BufferSize::Fixed(PREFERRED_BUFFER_FRAMES)
+        ));
+        assert!(matches!(pick_buffer(&SupportedBufferSize::Range { min: 512, max: 2048 }), BufferSize::Fixed(512)));
+        assert!(matches!(pick_buffer(&SupportedBufferSize::Range { min: 16, max: 128 }), BufferSize::Fixed(128)));
+        assert!(matches!(pick_buffer(&SupportedBufferSize::Unknown), BufferSize::Default));
+    }
+
+    #[test]
+    fn engine_starts_empty_and_clears_safely_without_hardware() {
+        let player = Player::new();
+        let mut eng = AudioEngine::new(player);
+        assert!(eng.output(OutputKind::Speakers).is_none());
+        assert!(eng.output(OutputKind::VirtualMic).is_none());
+        assert!(eng.input_device().is_none());
+        assert!(eng.input_rate().is_none());
+        assert!(!eng.take_device_lost());
+        eng.lost.store(true, Relaxed);
+        assert!(eng.take_device_lost());
+        assert!(!eng.take_device_lost(), "take_device_lost clears the flag");
+
+        assert!(eng.set_output(OutputKind::Speakers, None).is_ok());
+        assert!(eng.set_output(OutputKind::VirtualMic, None).is_ok());
+        // With no virtual mic output open, set_input is always a safe no-op.
+        assert!(eng.set_input(Some("anything")).is_ok());
+        assert!(eng.input_device().is_none());
+        assert!(eng.set_input(None).is_ok());
+    }
 }

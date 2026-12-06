@@ -299,7 +299,70 @@ enum SwiftTests {
             expect(song?.search == "Rick Astley - Never Gonna Give You Up", "search text")
             let amp = MediaDownloader.parseSpotifyPage(#"<meta property="og:title" content="Rock &amp; Roll"/>"#)
             expect(amp?.title == "Rock & Roll" && amp?.search == "Rock & Roll", "entities, no artist")
+            expect(amp?.display == "Rock & Roll", "display without artist")
+            expect(song?.display == "Rick Astley – Never Gonna Give You Up", "display with artist")
             expect(MediaDownloader.parseSpotifyPage("<html></html>") == nil, "no song")
+            expect(MediaDownloader.Site.youtube.name == "YouTube", "YouTube site name")
+            expect(MediaDownloader.Site.youtubeMusic.name == "YouTube Music", "YouTube Music site name")
+            expect(MediaDownloader.Site.soundcloud.name == "SoundCloud", "SoundCloud site name")
+            expect(MediaDownloader.Site.spotify.name == "Spotify", "Spotify site name")
+            expect(DownloadError.message("oops").errorDescription == "oops", "DownloadError message")
+        }
+
+        test("playback modes, hotkey targets and full AppState decoding") {
+            expect(PlaybackMode.allCases.count == 3, "three playback modes")
+            for mode in PlaybackMode.allCases {
+                expect(!mode.id.isEmpty && !mode.title.isEmpty && !mode.detail.isEmpty && !mode.icon.isEmpty, "mode metadata")
+            }
+            expect(HotkeyTarget.sound(42).id == "sound-42", "sound target id")
+            expect(HotkeyTarget.stop.id == "stop" && HotkeyTarget.pause.id == "pause", "stop/pause target ids")
+            expect((HotkeyTarget.sound(42).json as? [String: UInt64])?["sound"] == 42, "sound target json")
+            expect((HotkeyTarget.stop.json as? String) == "stop", "stop target json")
+            expect((HotkeyTarget.pause.json as? String) == "pause", "pause target json")
+
+            let state = try decode(AppState.self, """
+                {
+                  "sounds": [{"id":1,"name":"Beep","path":"/tmp/beep.wav","status":"ready","duration":1.2}],
+                  "playlists": [{"id":10,"name":"Favorites","sounds":[1]}],
+                  "active_playlist": 10,
+                  "settings": {
+                    "speaker_device": null, "mic_device": "coreaudio:Soundpad Virtual Mic_2_UID",
+                    "input_device": "", "speakers_enabled": true, "mic_enabled": true,
+                    "speaker_volume": 0.8, "mic_volume": 0.9, "passthrough_volume": 1.0,
+                    "mic_boost": false, "overlap": true, "stop_hotkey": null, "pause_hotkey": null,
+                    "playback_mode": "playlist"
+                  },
+                  "stop_hotkey_label": null,
+                  "pause_hotkey_label": "F5",
+                  "outputs": [{"id":"coreaudio:Soundpad Virtual Mic_2_UID","name":"Soundpad Virtual Mic","is_virtual":true,"is_soundpad":true}],
+                  "inputs": [{"id":"coreaudio:BuiltInMicrophoneDevice","name":"MacBook Pro Microphone","is_virtual":false,"is_soundpad":false}],
+                  "default_input_name": "MacBook Pro Microphone",
+                  "other_loopback": null,
+                  "speaker_device_name": "MacBook Pro Speakers",
+                  "speaker_is_virtual": false,
+                  "driver": {"bundled":true,"installed":true,"update_available":false,"busy":false,"selected":true},
+                  "diagnostics": [{"output":"mic","device":"Soundpad Virtual Mic Feed","sample_rate":48000,"channels":2,"buffer_frames":256,"dsp_load_percent":1.2,"dsp_peak_percent":2.5,"mic_underruns":0}],
+                  "input_device_name": null,
+                  "config_path": "/tmp/soundpad.json",
+                  "messages": ["Skipped 1 unsupported file(s)"]
+                }
+                """)
+            expect(state.sounds.count == 1 && state.playlists.count == 1, "sounds and playlists decoded")
+            expect(state.activePlaylist == 10 && state.driver.selected, "active playlist and driver state")
+            expect(state.diagnostics.first?.sampleRate == 48_000, "diagnostics decoded")
+            expect(state.defaultInputName == "MacBook Pro Microphone", "default input name")
+            expect(state.inputDeviceName == nil, "paused mic passthrough shows nil inputDeviceName")
+        }
+
+        test("core message templates with multiple and nested placeholders") {
+            expect(localizeCoreMessage("Can't play “Airhorn”: decode error") == "Can't play “Airhorn”: decode error",
+                   "two-argument template")
+            expect(localizeCoreMessage("Hotkey ⌥1 failed: conflict (already used by another app?)")
+                == "Hotkey ⌥1 failed: conflict (already used by another app?)", "nested template")
+            expect(UpdateError.http(404).text.contains("404"), "UpdateError HTTP text")
+            expect(UpdateError.message("bad sig").text == "bad sig", "UpdateError message text")
+            let updater = Updater()
+            expect(updater.availableUpdate == nil && updater.readyUpdate == nil, "fresh updater has no pending update")
         }
 
         print("\n\(checks) checks, \(failures) failed")

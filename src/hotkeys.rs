@@ -180,5 +180,28 @@ mod tests {
         assert!(validate_capture("F5").is_ok());
         assert!(validate_capture("KeyA").is_err());
         assert!(validate_capture("alt+NotAKey").is_err());
+        assert_eq!(canonical("alt+NotAKey"), None);
+    }
+
+    #[test]
+    fn pretty_formats_special_keys_and_falls_back_on_unknown() {
+        assert_eq!(pretty("alt+Numpad0"), "⌥Num 0");
+        assert_eq!(pretty("shift+Numpad9"), "⇧Num 9");
+        assert_eq!(pretty("meta+Space"), "⌘Space");
+        assert_eq!(pretty("control+ArrowUp"), "⌃↑");
+        assert_eq!(pretty("control+ArrowDown"), "⌃↓");
+        assert_eq!(pretty("control+ArrowLeft"), "⌃←");
+        assert_eq!(pretty("control+ArrowRight"), "⌃→");
+        assert_eq!(pretty("alt+Enter"), "⌥↩");
+        assert_eq!(pretty("alt+Escape"), "⌥Esc");
+        assert_eq!(pretty("not-a-valid-hotkey"), "not-a-valid-hotkey");
+    }
+
+    #[test]
+    fn disabled_manager_sync_is_a_noop() {
+        let mut hk = Hotkeys::disabled();
+        assert!(hk.init_error.is_none());
+        let errors = hk.sync(&[("alt+KeyA".into(), Action::Play(1)), ("bad".into(), Action::Stop)]);
+        assert!(errors.is_empty());
     }
 }
