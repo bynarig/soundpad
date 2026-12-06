@@ -1,0 +1,500 @@
+---
+import { SITE_META } from '../data/landing';
+
+interface Props {
+  title?: string;
+  description?: string;
+  canonicalPath?: string;
+  noindex?: boolean;
+  jsonLd?: Record<string, unknown>[];
+  preloadHero?: boolean;
+}
+
+const {
+  title = SITE_META.title,
+  description = SITE_META.description,
+  canonicalPath = '/',
+  noindex = false,
+  jsonLd = [],
+  preloadHero = false,
+} = Astro.props;
+
+const siteBase = Astro.site ?? new URL('https://soundpad-mac.pages.dev/');
+const canonicalUrl = new URL(canonicalPath, siteBase).toString();
+const ogImageUrl = new URL('/og-image.png', siteBase).toString();
+const robotsContent = noindex
+  ? 'noindex, nofollow'
+  : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {!noindex && <meta name="keywords" content={SITE_META.keywords} />}
+    {!noindex && <link rel="canonical" href={canonicalUrl} />}
+    <meta name="robots" content={robotsContent} />
+    {
+      SITE_META.googleSiteVerification && (
+        <meta name="google-site-verification" content={SITE_META.googleSiteVerification} />
+      )
+    }
+    <meta name="author" content={SITE_META.authorName} />
+    <meta name="application-name" content={SITE_META.name} />
+    <meta name="apple-mobile-web-app-title" content={SITE_META.name} />
+    <meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE_META.name} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Soundpad for Mac: free soundboard for Discord, Zoom, Teams and games"
+    />
+    <meta property="og:locale" content="en_US" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" />
+    <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
+    <link rel="icon" href="/favicon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="preconnect" href="https://api.github.com" crossorigin />
+
+    {
+      preloadHero && (
+        <link
+          rel="preload"
+          as="image"
+          href="/screenshots/icons-975.webp"
+          imagesrcset="/screenshots/icons-975.webp 975w, /screenshots/icons-1950.webp 1950w"
+          imagesizes="(max-width: 992px) calc(100vw - 32px), 960px"
+          fetchpriority="high"
+        />
+      )
+    }
+
+    {
+      jsonLd.map((schema) => (
+        <script is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />
+      ))
+    }
+
+    <style is:global>
+      :root {
+        --bg: #fbfbfa;
+        --fg: #1a1a1a;
+        --muted: #6b6b6b;
+        --line: #e6e6e3;
+        --card: #ffffff;
+        --accent: #1a1a1a;
+        --accent-fg: #ffffff;
+        --key: #f2f2f0;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111111;
+          --fg: #ececec;
+          --muted: #8f8f8f;
+          --line: #262626;
+          --card: #171717;
+          --accent: #ececec;
+          --accent-fg: #111111;
+          --key: #1f1f1f;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          16px/1.6 -apple-system,
+          BlinkMacSystemFont,
+          'SF Pro Text',
+          'Segoe UI',
+          system-ui,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: inherit;
+      }
+      a:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid var(--fg);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+      .wrap {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+
+      header.top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 0;
+        font-size: 14px;
+      }
+      header.top .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      header.top .brand img {
+        width: 22px;
+        height: 22px;
+      }
+      header.top nav a {
+        color: var(--muted);
+        text-decoration: none;
+        margin-left: 20px;
+      }
+      header.top nav a:hover {
+        color: var(--fg);
+      }
+
+      .hero {
+        text-align: center;
+        padding: 72px 0 64px;
+      }
+      .hero img {
+        width: 112px;
+        height: 112px;
+      }
+      picture {
+        display: contents;
+      }
+      .hero h1 {
+        font-size: clamp(32px, 6vw, 44px);
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+        margin: 24px 0 12px;
+        font-weight: 700;
+      }
+      .hero p.lead {
+        font-size: 19px;
+        color: var(--muted);
+        max-width: 520px;
+        margin: 0 auto 32px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--accent);
+        color: var(--accent-fg);
+        padding: 12px 22px;
+        border-radius: 999px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: opacity 0.15s;
+      }
+      .btn:hover {
+        opacity: 0.85;
+      }
+      .btn svg {
+        width: 16px;
+        height: 16px;
+      }
+      .meta {
+        margin-top: 14px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .meta a {
+        color: var(--muted);
+      }
+      .meta span,
+      .meta a {
+        white-space: nowrap;
+      }
+      .meta.scan {
+        margin-top: 4px;
+      }
+
+      .keys {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 14px 26px;
+        margin: 48px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        flex-wrap: wrap;
+      }
+      .combo {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        white-space: nowrap;
+      }
+      kbd {
+        font:
+          600 14px/1 ui-monospace,
+          'SF Mono',
+          Menlo,
+          monospace;
+        background: var(--key);
+        border: 1px solid var(--line);
+        border-bottom-width: 2px;
+        border-radius: 6px;
+        padding: 6px 9px;
+        color: var(--fg);
+      }
+
+      .shot {
+        margin: 56px auto 0;
+        width: min(960px, calc(100vw - 32px));
+        position: relative;
+        left: 50%;
+        transform: translateX(-50%);
+      }
+      .shot img,
+      .gallery img {
+        display: block;
+        width: 100%;
+        height: auto;
+        filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.22));
+      }
+      .gallery {
+        display: grid;
+        grid-template-columns: 1.55fr 1fr;
+        gap: 24px;
+        align-items: start;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        margin-top: 12px;
+        font-size: 13px;
+        color: var(--muted);
+        text-align: center;
+      }
+
+      section {
+        padding: 56px 0;
+        border-top: 1px solid var(--line);
+      }
+      h2 {
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        font-weight: 600;
+        margin: 0 0 28px;
+      }
+
+      .features {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 28px 40px;
+      }
+      .features h3 {
+        font-size: 16px;
+        margin: 0 0 4px;
+        font-weight: 600;
+      }
+      .features p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      ol.steps {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        counter-reset: s;
+      }
+      ol.steps li {
+        counter-increment: s;
+        position: relative;
+        padding-left: 44px;
+        margin-bottom: 22px;
+      }
+      ol.steps li::before {
+        content: counter(s);
+        position: absolute;
+        left: 0;
+        top: 1px;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        border: 1px solid var(--line);
+        font-size: 13px;
+        font-weight: 600;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+      }
+      ol.steps strong {
+        font-weight: 600;
+      }
+      ol.steps p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      .note {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px 18px;
+        font-size: 15px;
+        color: var(--muted);
+        margin-top: 8px;
+      }
+      .note strong {
+        color: var(--fg);
+      }
+
+      details {
+        border-bottom: 1px solid var(--line);
+        padding: 14px 0;
+      }
+      details:first-of-type {
+        border-top: 1px solid var(--line);
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+        list-style: none;
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary::after {
+        content: '+';
+        color: var(--muted);
+        font-weight: 400;
+      }
+      details[open] summary::after {
+        content: '−';
+      }
+      details p {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      code {
+        font:
+          13px ui-monospace,
+          'SF Mono',
+          Menlo,
+          monospace;
+        background: var(--key);
+        padding: 2px 5px;
+        border-radius: 4px;
+        word-break: break-all;
+      }
+
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 32px 0 48px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      footer p {
+        margin: 4px 0;
+      }
+
+      @media (max-width: 560px) {
+        .features {
+          grid-template-columns: 1fr;
+        }
+        .gallery {
+          grid-template-columns: 1fr;
+          gap: 32px;
+        }
+        .gallery figure:last-child {
+          width: 100%;
+          max-width: 340px;
+          justify-self: center;
+        }
+        .shot {
+          margin-top: 40px;
+        }
+        .hero {
+          padding: 48px 0;
+        }
+        header.top {
+          padding: 8px 0;
+        }
+        header.top nav a {
+          margin-left: 4px;
+          padding: 12px 6px;
+          display: inline-block;
+        }
+        header.top .brand {
+          padding: 10px 0;
+        }
+        .meta.scan a {
+          display: inline-block;
+          padding: 8px 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <a class="brand" href="/">
+          <picture>
+            <source type="image/webp" srcset="/icon-22.webp 1x, /icon-44.webp 2x" />
+            <img src="/favicon.png" alt="" width="22" height="22" decoding="async" />
+          </picture>
+          Soundpad
+        </a>
+        <nav aria-label="Primary">
+          <a href="/#features">Features</a>
+          <a href="/#faq">FAQ</a>
+          <a href={SITE_META.repoUrl}>GitHub</a>
+        </nav>
+      </header>
+
+      <slot />
+
+      <footer>
+        <p>
+          Free and open source under the <a href={`${SITE_META.repoUrl}/blob/main/LICENSE`}>MIT License</a>. Created by
+          bynarig and Claude.
+        </p>
+        <p>
+          Virtual microphone built from <a href="https://github.com/ExistentialAudio/BlackHole">BlackHole</a> by
+          Existential Audio. · <a href={`${SITE_META.repoUrl}/issues`}>Report an issue</a>
+        </p>
+      </footer>
+    </div>
+  </body>
+</html>
