@@ -1,6 +1,8 @@
 ---
 import { SITE_META } from '../data/landing';
 import { LOCALES, localePagePath } from '../data/i18n/locales';
+import { getThemeToggleLabel } from '../data/themeLabels';
+import { PREFS_SCRIPT } from '../scripts/prefs';
 import type { LocaleMeta } from '../data/i18n/types';
 
 interface NavLabels {
@@ -73,6 +75,7 @@ const siteBase = Astro.site ?? new URL('https://soundpad.bynarig.stream/');
 const canonicalUrl = new URL(canonicalPath, siteBase).toString();
 const ogImageUrl = new URL('/og-image.png', siteBase).toString();
 const guidesHref = localePagePath(locale.slug, 'discord-soundboard-mac');
+const themeToggleLabel = getThemeToggleLabel(locale.slug);
 const robotsContent = noindex
   ? 'noindex, nofollow'
   : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
@@ -96,8 +99,9 @@ const robotsContent = noindex
     <meta name="author" content={SITE_META.authorName} />
     <meta name="application-name" content={SITE_META.name} />
     <meta name="apple-mobile-web-app-title" content={SITE_META.name} />
-    <meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)" />
+    <script is:inline set:html={PREFS_SCRIPT} />
 
     {
       includeHreflang && !noindex && (
@@ -170,26 +174,58 @@ const robotsContent = noindex
 
     <style is:global>
       :root {
-        --bg: #fbfbfa;
-        --fg: #1a1a1a;
-        --muted: #6b6b6b;
-        --line: #e6e6e3;
-        --card: #ffffff;
-        --accent: #1a1a1a;
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #141414;
+        --muted: #595959;
+        --line: #e4e4e2;
+        --card: #f7f7f5;
+        --panel: #ffffff;
+        --accent: #141414;
         --accent-fg: #ffffff;
-        --key: #f2f2f0;
+        --key: #efefec;
+        --shadow: rgba(0, 0, 0, 0.14);
       }
       @media (prefers-color-scheme: dark) {
-        :root {
+        :root:not([data-theme='light']) {
+          color-scheme: dark;
           --bg: #111111;
           --fg: #ececec;
-          --muted: #8f8f8f;
+          --muted: #9a9a9a;
           --line: #262626;
           --card: #171717;
+          --panel: #171717;
           --accent: #ececec;
           --accent-fg: #111111;
           --key: #1f1f1f;
+          --shadow: rgba(0, 0, 0, 0.36);
         }
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+        --bg: #ffffff;
+        --fg: #141414;
+        --muted: #595959;
+        --line: #e4e4e2;
+        --card: #f7f7f5;
+        --panel: #ffffff;
+        --accent: #141414;
+        --accent-fg: #ffffff;
+        --key: #efefec;
+        --shadow: rgba(0, 0, 0, 0.14);
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --bg: #111111;
+        --fg: #ececec;
+        --muted: #9a9a9a;
+        --line: #262626;
+        --card: #171717;
+        --panel: #171717;
+        --accent: #ececec;
+        --accent-fg: #111111;
+        --key: #1f1f1f;
+        --shadow: rgba(0, 0, 0, 0.36);
       }
       * {
         box-sizing: border-box;
@@ -214,7 +250,8 @@ const robotsContent = noindex
         color: inherit;
       }
       a:focus-visible,
-      summary:focus-visible {
+      summary:focus-visible,
+      button:focus-visible {
         outline: 2px solid var(--fg);
         outline-offset: 3px;
         border-radius: 4px;
@@ -248,7 +285,7 @@ const robotsContent = noindex
       header.top nav {
         display: flex;
         align-items: center;
-        gap: 18px;
+        gap: 16px;
         flex-wrap: wrap;
         justify-content: flex-end;
       }
@@ -260,7 +297,62 @@ const robotsContent = noindex
         color: var(--fg);
       }
 
-      /* Compact zero-JS language switcher dropdown in header */
+      /* Top light/dark theme toggle button */
+      .theme-toggle {
+        appearance: none;
+        background: transparent;
+        color: var(--muted);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition:
+          color 0.15s,
+          background 0.15s,
+          border-color 0.15s;
+      }
+      .theme-toggle:hover {
+        color: var(--fg);
+        background: var(--key);
+      }
+      .theme-toggle svg {
+        width: 15px;
+        height: 15px;
+      }
+      .theme-toggle .icon-sun {
+        display: none;
+      }
+      .theme-toggle .icon-moon {
+        display: block;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) .theme-toggle .icon-sun {
+          display: block;
+        }
+        :root:not([data-theme='light']) .theme-toggle .icon-moon {
+          display: none;
+        }
+      }
+      :root[data-theme='dark'] .theme-toggle .icon-sun {
+        display: block;
+      }
+      :root[data-theme='dark'] .theme-toggle .icon-moon {
+        display: none;
+      }
+      :root[data-theme='light'] .theme-toggle .icon-sun {
+        display: none;
+      }
+      :root[data-theme='light'] .theme-toggle .icon-moon {
+        display: block;
+      }
+
+      /* Compact language switcher dropdown in header */
       .lang-menu {
         position: relative;
         border: 0;
@@ -274,13 +366,15 @@ const robotsContent = noindex
         align-items: center;
         gap: 5px;
         font-weight: 500;
-        padding: 4px 8px;
+        padding: 4px 10px;
         border: 1px solid var(--line);
         border-radius: 999px;
         font-size: 13px;
+        height: 30px;
       }
       .lang-menu summary:hover {
         color: var(--fg);
+        background: var(--key);
       }
       .lang-menu summary::after {
         content: '▾';
@@ -297,11 +391,11 @@ const robotsContent = noindex
         width: min(360px, calc(100vw - 32px));
         max-height: 320px;
         overflow-y: auto;
-        background: var(--card);
+        background: var(--panel);
         border: 1px solid var(--line);
         border-radius: 12px;
         padding: 10px;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+        box-shadow: 0 12px 32px var(--shadow);
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 4px;
@@ -433,7 +527,7 @@ const robotsContent = noindex
         display: block;
         width: 100%;
         height: auto;
-        filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.22));
+        filter: drop-shadow(0 12px 32px var(--shadow));
       }
       .gallery {
         display: grid;
@@ -886,6 +980,46 @@ const robotsContent = noindex
           <a href={guidesHref}>{navLabels.guides}</a>
           <a href={`${homeHref}#faq`}>{navLabels.faq}</a>
           <a href={SITE_META.repoUrl}>GitHub</a>
+          <button
+            type="button"
+            class="theme-toggle"
+            id="theme-toggle"
+            aria-label={themeToggleLabel}
+            title={themeToggleLabel}
+            aria-pressed="false"
+          >
+            <svg
+              class="icon-sun"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="12" cy="12" r="4"></circle>
+              <path
+                d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
+              ></path>
+            </svg>
+            <svg
+              class="icon-moon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
           <details class="lang-menu">
             <summary aria-label={navLabels.languageLabel}>{locale.nativeName}</summary>
             <div class="lang-panel">
@@ -896,6 +1030,7 @@ const robotsContent = noindex
                     hreflang={loc.hreflang}
                     lang={loc.hreflang}
                     dir={loc.dir}
+                    data-lang-slug={loc.slug}
                     aria-current={loc.slug === locale.slug ? 'page' : undefined}
                   >
                     {loc.nativeName}
@@ -929,6 +1064,7 @@ const robotsContent = noindex
                   hreflang={loc.hreflang}
                   lang={loc.hreflang}
                   dir={loc.dir}
+                  data-lang-slug={loc.slug}
                   aria-current={loc.slug === locale.slug ? 'page' : undefined}
                 >
                   {loc.nativeName}
