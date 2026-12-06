@@ -1,0 +1,20 @@
+---
+import AlternativeGuidePage from '../../components/AlternativeGuidePage.astro';
+import { LOCALES } from '../../data/i18n/locales';
+import type { LocaleMeta } from '../../data/i18n/types';
+
+export function getStaticPaths() {
+  return LOCALES.filter((loc) => loc.slug !== '').map((locale) => ({
+    params: { lang: locale.slug },
+    props: { locale },
+  }));
+}
+
+interface Props {
+  locale: LocaleMeta;
+}
+
+const { locale } = Astro.props;
+---
+
+<AlternativeGuidePage locale={locale} />

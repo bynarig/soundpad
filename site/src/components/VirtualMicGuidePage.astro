@@ -1,0 +1,171 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { DEFAULT_SITE_URL, SITE_META, getLatestRelease } from '../data/landing';
+import { localePagePath, localePath } from '../data/i18n/locales';
+import { getCopy } from '../data/i18n';
+import { getGuides } from '../data/guides';
+import type { LocaleMeta } from '../data/i18n/types';
+
+interface Props {
+  locale: LocaleMeta;
+}
+
+const { locale } = Astro.props;
+const landing = getCopy(locale.slug);
+const bundle = getGuides(locale.slug);
+const g = bundle.virtualMic;
+
+const siteBase = Astro.site ?? new URL(DEFAULT_SITE_URL);
+const pageSlug = 'virtual-microphone-mac';
+const pagePath = localePagePath(locale.slug, pageSlug);
+const homePath = localePath(locale.slug);
+const pageUrl = new URL(pagePath, siteBase).toString();
+const homeUrl = new URL(homePath, siteBase).toString();
+const ogImageUrl = new URL('/og-image.png', siteBase).toString();
+const iconUrl = new URL('/icon.png', siteBase).toString();
+const release = await getLatestRelease();
+const buildDate = new Date().toISOString().slice(0, 10);
+
+const jsonLd: Record<string, unknown>[] = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: bundle.ui.homeBreadcrumb, item: homeUrl },
+      { '@type': 'ListItem', position: 2, name: g.breadcrumb, item: pageUrl },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: g.articleHeadline,
+    description: g.metaDescription,
+    image: [ogImageUrl],
+    datePublished: '2026-04-01',
+    dateModified: buildDate,
+    inLanguage: locale.hreflang,
+    author: { '@type': 'Person', name: SITE_META.authorName, url: SITE_META.authorUrl },
+    publisher: {
+      '@type': 'Organization',
+      name: SITE_META.name,
+      logo: { '@type': 'ImageObject', url: iconUrl },
+    },
+    mainEntityOfPage: pageUrl,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    inLanguage: locale.hreflang,
+    mainEntity: g.faqs.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  },
+];
+---
+
+<BaseLayout
+  title={g.metaTitle}
+  description={g.metaDescription}
+  keywords={g.keywords}
+  ogImageAlt={landing.ogImageAlt}
+  canonicalPath={pagePath}
+  pageSlug={pageSlug}
+  locale={locale}
+  includeHreflang={true}
+  jsonLd={jsonLd}
+  navLabels={landing.nav}
+  footerLabels={landing.footer}
+  homeHref={homePath}
+>
+  <main id="main" class="article">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href={homePath}>{bundle.ui.homeBreadcrumb}</a> / <span aria-current="page">{g.breadcrumb}</span>
+    </nav>
+
+    <h1>{g.h1}</h1>
+    <p class="lead">{g.lead}</p>
+
+    <p>
+      <a class="btn" href={release.downloadUrl}>{bundle.ui.downloadCtaPrefix} {release.tag}</a>
+    </p>
+    <p class="meta">
+      {bundle.ui.updatedLabel} {buildDate} · {bundle.ui.virtualMicMetaSuffix}
+    </p>
+
+    <h2>{g.howHeading}</h2>
+    <p>{g.howIntro}</p>
+    <ul>
+      {
+        g.howBullets.map((b) => (
+          <li>
+            <strong>{b.label}</strong> {b.body}
+          </li>
+        ))
+      }
+    </ul>
+    <p>{g.howOutro}</p>
+
+    <h2>{g.compareHeading}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>{g.compareHeaders[0]}</th>
+            <th>{g.compareHeaders[1]}</th>
+            <th>{g.compareHeaders[2]}</th>
+            <th>{g.compareHeaders[3]}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            g.compareRows.map((row) => (
+              <tr>
+                <td>{row[0]}</td>
+                <td>
+                  <strong>{row[1]}</strong>
+                </td>
+                <td>{row[2]}</td>
+                <td>{row[3]}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <h2>{g.ossHeading}</h2>
+    <p>{g.ossBody}</p>
+
+    <section id="faq">
+      <h2>{g.faqHeading}</h2>
+      {
+        g.faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+
+    <section>
+      <h2>{bundle.ui.relatedHeading}</h2>
+      <div class="guide-cards">
+        <a class="guide-card" href={localePagePath(locale.slug, 'discord-soundboard-mac')}>
+          <h3>{bundle.cards.discord.title}</h3>
+          <p>{bundle.cards.discord.description}</p>
+        </a>
+        <a class="guide-card" href={localePagePath(locale.slug, 'soundpad-alternative-mac')}>
+          <h3>{bundle.cards.alternative.title}</h3>
+          <p>{bundle.cards.alternative.description}</p>
+        </a>
+        <a class="guide-card" href={homePath}>
+          <h3>{bundle.ui.homeCardTitle}</h3>
+          <p>{bundle.ui.homeCardDesc}</p>
+        </a>
+      </div>
+    </section>
+  </main>
+</BaseLayout>

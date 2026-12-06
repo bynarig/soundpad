@@ -1,0 +1,168 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { DEFAULT_SITE_URL, getLatestRelease } from '../data/landing';
+import { localePagePath, localePath } from '../data/i18n/locales';
+import { getCopy } from '../data/i18n';
+import { getGuides } from '../data/guides';
+import type { LocaleMeta } from '../data/i18n/types';
+
+interface Props {
+  locale: LocaleMeta;
+}
+
+const { locale } = Astro.props;
+const landing = getCopy(locale.slug);
+const bundle = getGuides(locale.slug);
+const g = bundle.discord;
+
+const siteBase = Astro.site ?? new URL(DEFAULT_SITE_URL);
+const pageSlug = 'discord-soundboard-mac';
+const pagePath = localePagePath(locale.slug, pageSlug);
+const homePath = localePath(locale.slug);
+const pageUrl = new URL(pagePath, siteBase).toString();
+const homeUrl = new URL(homePath, siteBase).toString();
+const ogImageUrl = new URL('/og-image.png', siteBase).toString();
+const release = await getLatestRelease();
+const buildDate = new Date().toISOString().slice(0, 10);
+
+const jsonLd: Record<string, unknown>[] = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: bundle.ui.homeBreadcrumb, item: homeUrl },
+      { '@type': 'ListItem', position: 2, name: g.breadcrumb, item: pageUrl },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: g.h1,
+    description: g.metaDescription,
+    inLanguage: locale.hreflang,
+    image: ogImageUrl,
+    totalTime: 'PT3M',
+    tool: [{ '@type': 'HowToTool', name: bundle.ui.homeBreadcrumb }],
+    step: g.steps.map((s, i) => ({
+      '@type': 'HowToStep',
+      position: i + 1,
+      name: s.title,
+      text: s.body,
+    })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    inLanguage: locale.hreflang,
+    mainEntity: g.faqs.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  },
+];
+---
+
+<BaseLayout
+  title={g.metaTitle}
+  description={g.metaDescription}
+  keywords={g.keywords}
+  ogImageAlt={landing.ogImageAlt}
+  canonicalPath={pagePath}
+  pageSlug={pageSlug}
+  locale={locale}
+  includeHreflang={true}
+  jsonLd={jsonLd}
+  navLabels={landing.nav}
+  footerLabels={landing.footer}
+  homeHref={homePath}
+>
+  <main id="main" class="article">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href={homePath}>{bundle.ui.homeBreadcrumb}</a> / <span aria-current="page">{g.breadcrumb}</span>
+    </nav>
+
+    <h1>{g.h1}</h1>
+    <p class="lead">{g.lead}</p>
+
+    <p>
+      <a class="btn" href={release.downloadUrl}>{bundle.ui.downloadCtaPrefix} {release.tag}</a>
+    </p>
+    <p class="meta">
+      {bundle.ui.updatedLabel} {buildDate} · {bundle.ui.discordMetaSuffix}
+    </p>
+
+    <h2>{g.stepsHeading}</h2>
+    <ol class="steps">
+      {
+        g.steps.map((step) => (
+          <li>
+            <strong>{step.title}</strong>
+            <p>{step.body}</p>
+          </li>
+        ))
+      }
+    </ol>
+
+    <div class="note">
+      <strong>{g.tipLabel}</strong> {g.tipBody}
+    </div>
+
+    <h2>{g.clipsHeading}</h2>
+    <p>{g.clipsBody}</p>
+
+    <h2>{g.troubleHeading}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>{g.troubleHeaders[0]}</th>
+            <th>{g.troubleHeaders[1]}</th>
+            <th>{g.troubleHeaders[2]}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            g.troubleRows.map((row) => (
+              <tr>
+                <td>{row[0]}</td>
+                <td>{row[1]}</td>
+                <td>{row[2]}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <section id="faq">
+      <h2>{g.faqHeading}</h2>
+      {
+        g.faqs.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </section>
+
+    <section>
+      <h2>{bundle.ui.relatedHeading}</h2>
+      <div class="guide-cards">
+        <a class="guide-card" href={localePagePath(locale.slug, 'virtual-microphone-mac')}>
+          <h3>{bundle.cards.virtualMic.title}</h3>
+          <p>{bundle.cards.virtualMic.description}</p>
+        </a>
+        <a class="guide-card" href={localePagePath(locale.slug, 'soundpad-alternative-mac')}>
+          <h3>{bundle.cards.alternative.title}</h3>
+          <p>{bundle.cards.alternative.description}</p>
+        </a>
+        <a class="guide-card" href={homePath}>
+          <h3>{bundle.ui.homeCardTitle}</h3>
+          <p>{bundle.ui.homeCardDesc}</p>
+        </a>
+      </div>
+    </section>
+  </main>
+</BaseLayout>

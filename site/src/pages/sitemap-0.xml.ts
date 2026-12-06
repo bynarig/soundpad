@@ -1,10 +1,11 @@
 import type { APIRoute } from 'astro';
-import { LOCALES, localePath } from '../data/i18n/locales';
+import { LOCALES, localePagePath } from '../data/i18n/locales';
 
-const GUIDE_PATHS = [
-  '/discord-soundboard-mac/',
-  '/virtual-microphone-mac/',
-  '/soundpad-alternative-mac/',
+const CLUSTER_SLUGS = [
+  '',
+  'discord-soundboard-mac',
+  'virtual-microphone-mac',
+  'soundpad-alternative-mac',
 ] as const;
 
 function xmlEscape(value: string): string {
@@ -19,17 +20,6 @@ function xmlEscape(value: string): string {
 export const GET: APIRoute = ({ site }) => {
   const base = site ?? new URL('https://soundpad.bynarig.stream/');
   const lastmod = new Date().toISOString();
-  const rootUrl = new URL('/', base).toString();
-
-  const hreflangLinks = [
-    `    <xhtml:link rel="alternate" hreflang="x-default" href="${xmlEscape(rootUrl)}" />`,
-    ...LOCALES.map(
-      (loc) =>
-        `    <xhtml:link rel="alternate" hreflang="${xmlEscape(loc.hreflang)}" href="${xmlEscape(
-          new URL(localePath(loc.slug), base).toString()
-        )}" />`
-    ),
-  ].join('\n');
 
   const screenshots = [
     {
@@ -55,23 +45,30 @@ export const GET: APIRoute = ({ site }) => {
     )
     .join('\n');
 
-  const localizedEntries = LOCALES.map((loc) => {
-    const locUrl = new URL(localePath(loc.slug), base).toString();
-    const includeImages = loc.slug === '';
-    return `  <url>
+  const urlEntries: string[] = [];
+
+  for (const pageSlug of CLUSTER_SLUGS) {
+    const defaultUrl = new URL(localePagePath('', pageSlug), base).toString();
+    const hreflangLinks = [
+      `    <xhtml:link rel="alternate" hreflang="x-default" href="${xmlEscape(defaultUrl)}" />`,
+      ...LOCALES.map(
+        (loc) =>
+          `    <xhtml:link rel="alternate" hreflang="${xmlEscape(loc.hreflang)}" href="${xmlEscape(
+            new URL(localePagePath(loc.slug, pageSlug), base).toString()
+          )}" />`
+      ),
+    ].join('\n');
+
+    for (const loc of LOCALES) {
+      const locUrl = new URL(localePagePath(loc.slug, pageSlug), base).toString();
+      const includeImages = pageSlug === '' && loc.slug === '';
+      urlEntries.push(`  <url>
     <loc>${xmlEscape(locUrl)}</loc>
     <lastmod>${lastmod}</lastmod>
 ${hreflangLinks}${includeImages ? `\n${imageXml}` : ''}
-  </url>`;
-  });
-
-  const guideEntries = GUIDE_PATHS.map((path) => {
-    const locUrl = new URL(path, base).toString();
-    return `  <url>
-    <loc>${xmlEscape(locUrl)}</loc>
-    <lastmod>${lastmod}</lastmod>
-  </url>`;
-  });
+  </url>`);
+    }
+  }
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset
@@ -79,7 +76,7 @@ ${hreflangLinks}${includeImages ? `\n${imageXml}` : ''}
   xmlns:xhtml="http://www.w3.org/1999/xhtml"
   xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
 >
-${[...localizedEntries, ...guideEntries].join('\n')}
+${urlEntries.join('\n')}
 </urlset>
 `;
 

@@ -1,6 +1,6 @@
 ---
 import { SITE_META } from '../data/landing';
-import { LOCALES, localePath } from '../data/i18n/locales';
+import { LOCALES, localePagePath } from '../data/i18n/locales';
 import type { LocaleMeta } from '../data/i18n/types';
 
 interface NavLabels {
@@ -26,6 +26,7 @@ interface Props {
   keywords?: string;
   ogImageAlt?: string;
   canonicalPath?: string;
+  pageSlug?: string;
   locale?: LocaleMeta;
   includeHreflang?: boolean;
   noindex?: boolean;
@@ -44,6 +45,7 @@ const {
   keywords = SITE_META.keywords,
   ogImageAlt = 'Soundpad for Mac: free soundboard for Discord, Zoom, Teams and games',
   canonicalPath = '/',
+  pageSlug = '',
   locale = defaultLocale,
   includeHreflang = false,
   noindex = false,
@@ -70,6 +72,7 @@ const {
 const siteBase = Astro.site ?? new URL('https://soundpad.bynarig.stream/');
 const canonicalUrl = new URL(canonicalPath, siteBase).toString();
 const ogImageUrl = new URL('/og-image.png', siteBase).toString();
+const guidesHref = localePagePath(locale.slug, 'discord-soundboard-mac');
 const robotsContent = noindex
   ? 'noindex, nofollow'
   : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
@@ -99,12 +102,16 @@ const robotsContent = noindex
     {
       includeHreflang && !noindex && (
         <>
-          <link rel="alternate" hreflang="x-default" href={new URL('/', siteBase).toString()} />
+          <link
+            rel="alternate"
+            hreflang="x-default"
+            href={new URL(localePagePath('', pageSlug), siteBase).toString()}
+          />
           {LOCALES.map((loc) => (
             <link
               rel="alternate"
               hreflang={loc.hreflang}
-              href={new URL(localePath(loc.slug), siteBase).toString()}
+              href={new URL(localePagePath(loc.slug, pageSlug), siteBase).toString()}
             />
           ))}
         </>
@@ -633,10 +640,15 @@ const robotsContent = noindex
       .article strong {
         color: var(--fg);
       }
+      .table-wrap {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        margin: 20px 0;
+      }
       .article table {
         width: 100%;
         border-collapse: collapse;
-        margin: 20px 0;
+        margin: 0;
         font-size: 14.5px;
       }
       .article th,
@@ -731,9 +743,26 @@ const robotsContent = noindex
           padding: 8px 0;
         }
       }
+      .skip-link {
+        position: absolute;
+        inset-inline-start: -9999px;
+        top: 8px;
+        background: var(--accent);
+        color: var(--accent-fg);
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 14px;
+        text-decoration: none;
+        z-index: 100;
+      }
+      .skip-link:focus {
+        inset-inline-start: 16px;
+      }
     </style>
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
     <div class="wrap">
       <header class="top">
         <a class="brand" href={homeHref}>
@@ -745,16 +774,16 @@ const robotsContent = noindex
         </a>
         <nav aria-label="Primary">
           <a href={`${homeHref}#features`}>{navLabels.features}</a>
-          <a href="/discord-soundboard-mac/" hreflang="en">{navLabels.guides}</a>
+          <a href={guidesHref}>{navLabels.guides}</a>
           <a href={`${homeHref}#faq`}>{navLabels.faq}</a>
           <a href={SITE_META.repoUrl}>GitHub</a>
           <details class="lang-menu">
             <summary aria-label={navLabels.languageLabel}>{locale.nativeName}</summary>
-            <div class="lang-panel" role="navigation" aria-label={navLabels.languageLabel}>
+            <div class="lang-panel">
               {
                 LOCALES.map((loc) => (
                   <a
-                    href={localePath(loc.slug)}
+                    href={localePagePath(loc.slug, pageSlug)}
                     hreflang={loc.hreflang}
                     lang={loc.hreflang}
                     dir={loc.dir}
@@ -787,7 +816,7 @@ const robotsContent = noindex
             {
               LOCALES.map((loc) => (
                 <a
-                  href={localePath(loc.slug)}
+                  href={localePagePath(loc.slug, pageSlug)}
                   hreflang={loc.hreflang}
                   lang={loc.hreflang}
                   dir={loc.dir}

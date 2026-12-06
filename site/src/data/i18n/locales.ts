@@ -51,3 +51,9 @@ export const LOCALE_BY_SLUG: Record<string, LocaleMeta> = Object.fromEntries(
 export function localePath(slug: string): string {
   return slug ? `/${slug}/` : '/';
 }
+
+export function localePagePath(slug: string, pageSlug = ''): string {
+  const cleanPage = pageSlug.replace(/^\/+|\/+$/g, '');
+  if (!cleanPage) return localePath(slug);
+  return slug ? `/${slug}/${cleanPage}/` : `/${cleanPage}/`;
+}

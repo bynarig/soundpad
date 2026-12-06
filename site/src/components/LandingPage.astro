@@ -1,7 +1,8 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { DEFAULT_SITE_URL, SITE_META, getLatestRelease } from '../data/landing';
-import { localePath } from '../data/i18n/locales';
+import { localePagePath, localePath } from '../data/i18n/locales';
+import { getGuides } from '../data/guides';
 import type { LandingCopy, LocaleMeta } from '../data/i18n/types';
 
 interface Props {
@@ -14,6 +15,7 @@ const siteBase = Astro.site ?? new URL(DEFAULT_SITE_URL);
 const path = localePath(locale.slug);
 const pageUrl = new URL(path, siteBase).toString();
 const release = await getLatestRelease();
+const guides = getGuides(locale.slug);
 const buildDate = new Date().toISOString().slice(0, 10);
 
 const jsonLd: Record<string, unknown>[] = [
@@ -86,6 +88,7 @@ const isTerminalAnswer = (ans: string) => ans.trim().startsWith('xattr ');
   keywords={copy.keywords}
   ogImageAlt={copy.ogImageAlt}
   canonicalPath={path}
+  pageSlug=""
   locale={locale}
   includeHreflang={true}
   jsonLd={jsonLd}
@@ -94,7 +97,7 @@ const isTerminalAnswer = (ans: string) => ans.trim().startsWith('xattr ');
   footerLabels={copy.footer}
   homeHref={path}
 >
-  <main>
+  <main id="main">
     <div class="hero">
       <picture>
         <source type="image/webp" srcset="/icon-112.webp 1x, /icon-224.webp 2x" />
@@ -208,27 +211,23 @@ const isTerminalAnswer = (ans: string) => ans.trim().startsWith('xattr ');
       </div>
     </section>
 
-    {
-      locale.slug === '' && (
-        <section id="guides">
-          <h2>{copy.sections.guides}</h2>
-          <div class="guide-cards">
-            <a class="guide-card" href="/discord-soundboard-mac/">
-              <h3>Discord Soundboard on Mac</h3>
-              <p>Step-by-step Discord setup, Krisp noise suppression fix, and preventing double-voice echo.</p>
-            </a>
-            <a class="guide-card" href="/virtual-microphone-mac/">
-              <h3>Built-in Virtual Mic vs BlackHole</h3>
-              <p>How Soundpad Virtual Mic works natively on macOS and coexists cleanly with BlackHole or Loopback.</p>
-            </a>
-            <a class="guide-card" href="/soundpad-alternative-mac/">
-              <h3>Soundpad Alternative for Mac</h3>
-              <p>Native macOS alternative to Windows Soundpad with global hotkeys, playlists, and zero fees.</p>
-            </a>
-          </div>
-        </section>
-      )
-    }
+    <section id="guides">
+      <h2>{copy.sections.guides}</h2>
+      <div class="guide-cards">
+        <a class="guide-card" href={localePagePath(locale.slug, 'discord-soundboard-mac')}>
+          <h3>{guides.cards.discord.title}</h3>
+          <p>{guides.cards.discord.description}</p>
+        </a>
+        <a class="guide-card" href={localePagePath(locale.slug, 'virtual-microphone-mac')}>
+          <h3>{guides.cards.virtualMic.title}</h3>
+          <p>{guides.cards.virtualMic.description}</p>
+        </a>
+        <a class="guide-card" href={localePagePath(locale.slug, 'soundpad-alternative-mac')}>
+          <h3>{guides.cards.alternative.title}</h3>
+          <p>{guides.cards.alternative.description}</p>
+        </a>
+      </div>
+    </section>
 
     <section id="faq">
       <h2>{copy.sections.faq}</h2>
