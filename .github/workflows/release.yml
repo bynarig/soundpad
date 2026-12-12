@@ -226,10 +226,13 @@ jobs:
           curl -fsSL "https://github.com/$GH_REPO/releases/latest/download/appcast.json"
 
       - name: Update Homebrew tap
-        if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
+          if [[ -z "$TAP_TOKEN" ]]; then
+            echo "HOMEBREW_TAP_TOKEN not set; skipping Homebrew tap update."
+            exit 0
+          fi
           SHA=$(sha256sum "release/Soundpad-$VERSION.zip" | awk '{print $1}')
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/bynarig/homebrew-tap.git" tap
           scripts/update_homebrew_cask.sh "$VERSION" "$SHA" tap/Casks/soundpad.rb
