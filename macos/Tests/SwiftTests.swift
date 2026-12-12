@@ -272,6 +272,38 @@ enum SwiftTests {
             expect(args.contains("--progress"), "progress stays on although --print makes yt-dlp quiet")
             expect(MediaDownloader.formats.contains("audio_channels<=?2"), "stereo only: the decoder can't play 5.1 AAC")
             expect(args[args.firstIndex(of: "--")! + 1] == "https://youtu.be/x", "a link starting with - can't become an option")
+
+            let env = MediaDownloader.toolEnvironment(base: ["PATH": "/usr/bin:/opt/homebrew/bin:/bin"], home: "/Users/test")
+            let pathEntries = (env["PATH"] ?? "").split(separator: ":").map(String.init)
+            expect(pathEntries.first == "/opt/homebrew/bin", "Homebrew bin prepended to PATH")
+            expect(pathEntries.contains("/Users/test/.deno/bin"), "deno bin in PATH")
+            expect(pathEntries.contains("/Users/test/.bun/bin"), "bun bin in PATH")
+            expect(pathEntries.contains("/Users/test/.local/share/mise/shims"), "mise shims in PATH")
+            expect(pathEntries.filter { $0 == "/opt/homebrew/bin" }.count == 1, "PATH entries deduplicated")
+
+            let fakeBin = FileManager.default.temporaryDirectory.appending(path: "sp-jsrt-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: fakeBin, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: fakeBin) }
+            let fakeNode = fakeBin.appending(path: "node")
+            FileManager.default.createFile(atPath: fakeNode.path, contents: Data("#!/bin/sh\n".utf8))
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeNode.path)
+            expect(MediaDownloader.jsRuntimes(in: [fakeBin.path]) == ["node:\(fakeNode.path)"], "finds executable JS runtime")
+            expect(MediaDownloader.supportsJsRuntimes("2026.12.06"), "modern yt-dlp supports --js-runtimes")
+            expect(!MediaDownloader.supportsJsRuntimes("2025.09.26"), "older yt-dlp skips --js-runtimes")
+
+            let retryArgs = MediaDownloader.arguments(
+                for: "https://youtu.be/x",
+                into: URL(fileURLWithPath: "/tmp/w"),
+                jsRuntimes: ["deno:/opt/homebrew/bin/deno"],
+                playerClient: MediaDownloader.youtubeFallbackClients
+            )
+            expect(retryArgs.contains("--js-runtimes") && retryArgs.contains("deno:/opt/homebrew/bin/deno"), "passes --js-runtimes")
+            expect(retryArgs.contains("--extractor-args") && retryArgs.contains("youtube:player_client=\(MediaDownloader.youtubeFallbackClients)"), "passes fallback player_client")
+            expect(retryArgs.firstIndex(of: "--extractor-args")! < retryArgs.firstIndex(of: "--")!, "options stay before -- target")
+
+            expect(MediaDownloader.isYouTubeBotError("ERROR: [youtube] x: Sign in to confirm you\u{2019}re not a bot. Use --cookies"), "matches curly apostrophe bot error")
+            expect(MediaDownloader.isYouTubeBotError("ERROR: [youtube] x: Sign in to confirm you're not a bot."), "matches straight apostrophe bot error")
+            expect(!MediaDownloader.isYouTubeBotError("ERROR: [youtube] x: Video unavailable"), "ignores unrelated errors")
         }
 
         test("link downloads: file names never overwrite") {

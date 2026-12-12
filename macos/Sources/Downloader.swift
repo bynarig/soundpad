@@ -200,7 +200,7 @@ final class MediaDownloader {
     }
 
     private func run(_ id: UUID, link: String, site: Site, playlist: UInt64?) async {
-        guard case .ready(let exe, _, _) = tool else {
+        guard case .ready(let exe, let version, _) = tool else {
             update(id) { $0.state = .failed(String(localized: "yt-dlp isn't ready yet. Check Settings → Download from Links.")) }
             return
         }
@@ -213,21 +213,41 @@ final class MediaDownloader {
                 update(id) { $0.title = song.display }
                 target = "ytsearch1:\(song.search)"
             }
-            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-            let result = await Self.run(exe, Self.arguments(for: target, into: work)) { [weak self] p in
-                Task { @MainActor in self?.processes[id] = p }
-            } onLine: { [weak self] line in
-                let parsed = Self.parse(line)
-                guard parsed.title != nil || parsed.progress != nil else { return }
-                Task { @MainActor in
-                    self?.update(id) { job in
-                        if let t = parsed.title { job.title = t }
-                        if let p = parsed.progress { job.progress = p }
+            let runtimes = Self.supportsJsRuntimes(version) ? Self.jsRuntimes() : []
+            func invoke(_ playerClient: String?) async throws -> (status: Int32, out: String, err: String) {
+                try? FileManager.default.removeItem(at: work)
+                try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+                let args = Self.arguments(for: target, into: work, jsRuntimes: runtimes, playerClient: playerClient)
+                let res = await Self.run(exe, args) { [weak self] p in
+                    Task { @MainActor in self?.processes[id] = p }
+                } onLine: { [weak self] line in
+                    let parsed = Self.parse(line)
+                    guard parsed.title != nil || parsed.progress != nil else { return }
+                    Task { @MainActor in
+                        self?.update(id) { job in
+                            if let t = parsed.title { job.title = t }
+                            if let p = parsed.progress { job.progress = p }
+                        }
                     }
                 }
+                processes[id] = nil
+                return res
             }
-            processes[id] = nil
+
+            var result = try await invoke(nil)
             if jobs.first(where: { $0.id == id })?.state == .cancelled { return }
+
+            // Retry once with alternate YouTube clients when YouTube returns a bot-check prompt.
+            let usesYouTube = site == .youtube || site == .youtubeMusic || site == .spotify
+            if result.status != 0, usesYouTube, Self.isYouTubeBotError(result.err) {
+                update(id) { $0.progress = nil }
+                let fallback = try await invoke(Self.youtubeFallbackClients)
+                if jobs.first(where: { $0.id == id })?.state == .cancelled { return }
+                if fallback.status == 0 {
+                    result = fallback
+                }
+            }
+
             guard result.status == 0 else { throw DownloadError.message(Self.errorMessage(result.err)) }
 
             let title = jobs.first(where: { $0.id == id })?.title ?? "Download"
@@ -254,10 +274,88 @@ final class MediaDownloader {
         "bestaudio[acodec=mp3]",
     ].joined(separator: "/")
 
+    /// Alternate YouTube clients used as a one-shot retry when the default
+    /// client hits YouTube's anonymous bot-check prompt.
+    nonisolated static let youtubeFallbackClients = "tv_downgraded,visionos,tv_embedded"
+
+    /// Extra directories prepended to PATH when spawning yt-dlp so GUI launches
+    /// can find Homebrew, deno, bun, node, mise, and ffmpeg binaries.
+    nonisolated static func extraToolPaths(home: String = NSHomeDirectory()) -> [String] {
+        [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "\(home)/.deno/bin",
+            "\(home)/.bun/bin",
+            "\(home)/.local/share/mise/shims",
+            "\(home)/.volta/bin",
+            "\(home)/.asdf/shims",
+            "\(home)/.local/bin",
+        ]
+    }
+
+    /// Process environment with an expanded PATH for yt-dlp and its helpers.
+    nonisolated static func toolEnvironment(
+        base: [String: String] = ProcessInfo.processInfo.environment,
+        home: String = NSHomeDirectory()
+    ) -> [String: String] {
+        var env = base
+        let existing = (base["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
+            .split(separator: ":")
+            .map(String.init)
+        var seen = Set<String>()
+        var combined: [String] = []
+        for dir in extraToolPaths(home: home) + existing where !dir.isEmpty && seen.insert(dir).inserted {
+            combined.append(dir)
+        }
+        env["PATH"] = combined.joined(separator: ":")
+        return env
+    }
+
+    /// Available JavaScript runtimes yt-dlp can use to solve YouTube's JS
+    /// challenges (`--js-runtimes RUNTIME:PATH`). Only `deno` is enabled by
+    /// default in yt-dlp, so passing discovered runtimes lets `node`/`bun` work too.
+    nonisolated static func jsRuntimes(in searchDirs: [String]? = nil) -> [String] {
+        let dirs = searchDirs ?? (toolEnvironment()["PATH"] ?? "")
+            .split(separator: ":")
+            .map(String.init)
+        let fm = FileManager.default
+        var found: [String] = []
+        for name in ["deno", "bun", "node", "quickjs"] {
+            for dir in dirs {
+                let candidate = URL(fileURLWithPath: dir).appending(path: name).path
+                if fm.isExecutableFile(atPath: candidate) {
+                    found.append("\(name):\(candidate)")
+                    break
+                }
+            }
+        }
+        return found
+    }
+
+    /// yt-dlp added `--js-runtimes` in late 2025 (YYYY.MM.DD version scheme).
+    nonisolated static func supportsJsRuntimes(_ version: String) -> Bool {
+        let parts = version.split(separator: ".").prefix(2).compactMap { Int($0) }
+        guard parts.count == 2 else { return false }
+        return (parts[0], parts[1]) >= (2025, 11)
+    }
+
+    /// True when yt-dlp failed with YouTube's "Sign in to confirm you're not a bot" gate.
+    nonisolated static func isYouTubeBotError(_ stderr: String) -> Bool {
+        let normalized = stderr
+            .lowercased()
+            .replacingOccurrences(of: "\u{2019}", with: "'")
+        return normalized.contains("sign in to confirm") && normalized.contains("not a bot")
+    }
+
     /// yt-dlp options: one item, audio only (`formats`), plus the thumbnail
     /// as cover art.
-    nonisolated static func arguments(for target: String, into dir: URL) -> [String] {
-        [
+    nonisolated static func arguments(
+        for target: String,
+        into dir: URL,
+        jsRuntimes: [String] = [],
+        playerClient: String? = nil
+    ) -> [String] {
+        var args = [
             "--no-playlist", "--playlist-items", "1",
             "-f", formats,
             "--write-thumbnail", "--no-mtime", "--no-overwrites", "--no-warnings",
@@ -265,8 +363,15 @@ final class MediaDownloader {
             "--progress", "--newline", "--progress-template", "download:SP-PROGRESS %(progress._percent_str)s %(progress.fragment_index)s/%(progress.fragment_count)s",
             "--no-simulate", "--print", "before_dl:SP-TITLE %(title)s",
             "-P", dir.path, "-o", "audio.%(ext)s", "-o", "thumbnail:cover.%(ext)s",
-            "--", target,
         ]
+        for runtime in jsRuntimes {
+            args.append(contentsOf: ["--js-runtimes", runtime])
+        }
+        if let playerClient, !playerClient.isEmpty {
+            args.append(contentsOf: ["--extractor-args", "youtube:player_client=\(playerClient)"])
+        }
+        args.append(contentsOf: ["--", target])
+        return args
     }
 
     /// Reads yt-dlp's title and progress lines.
@@ -406,6 +511,7 @@ final class MediaDownloader {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: exe)
             p.arguments = args
+            p.environment = toolEnvironment()
             let out = Pipe(), err = Pipe()
             p.standardOutput = out
             p.standardError = err
